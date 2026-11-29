@@ -356,3 +356,18 @@ async def test_category_trends_keep_utc_periods_in_non_utc_sessions(
     )
     assert counts[utc(2026, 1, 5), FindingCategory.PROCEDURE].assessed == 2
     assert counts[utc(2026, 1, 5), FindingCategory.COMMUNICATION].assessed == 1
+
+
+async def test_topic_trends_keep_utc_periods_in_non_utc_sessions(session, weekly_data):
+    from sqlalchemy import text
+
+    _, agent = weekly_data
+    # 00:00 UTC on Monday 5 January is still Sunday evening in Toronto.
+    await session.execute(text("SET LOCAL TIME ZONE 'America/Toronto'"))
+    trends = await get_agent_performance_trends(
+        session,
+        agent_id=agent.id,
+        window=DateWindow(utc(2026, 1, 5), utc(2026, 1, 12)),
+        period=ProgressPeriod.WEEK,
+    )
+    assert {point.period_start for point in trends} == {utc(2026, 1, 5)}

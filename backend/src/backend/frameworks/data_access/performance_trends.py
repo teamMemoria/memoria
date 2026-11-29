@@ -80,9 +80,12 @@ async def get_agent_performance_trends(
     window: DateWindow,
     period: ProgressPeriod = ProgressPeriod.WEEK,
 ) -> list[TrendPoint]:
-    """Return an agent's finding counts grouped chronologically by period and topic."""
+    """Return an agent's finding counts grouped chronologically by period and topic.
+
+    Periods are UTC calendar periods, whatever the database session's time zone.
+    """
     period_start = func.date_trunc(
-        period.value, Conversation.synthetic_started_at
+        period.value, Conversation.synthetic_started_at, "UTC"
     ).label("period_start")
     statement = (
         _base_query(agent_id, window)
