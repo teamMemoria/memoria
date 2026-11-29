@@ -48,6 +48,9 @@ OUTCOME_NAMES = {
     ManagerReviewOutcome.DISMISSED: "dismissed",
     ManagerReviewOutcome.CANNOT_ASSESS: "cannot-assess",
 }
+# The same tables read the other way: API name to stored value.
+RESULT_FOR_NAME = {name: result for result, name in RESULT_NAMES.items()}
+OUTCOME_FOR_NAME = {name: outcome for outcome, name in OUTCOME_NAMES.items()}
 
 
 class Speaker(StrEnum):
