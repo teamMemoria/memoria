@@ -49,6 +49,7 @@ from backend.entities.knowledge_import import (
     check_output,
 )
 from backend.entities.policies import verification_source
+from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     SessionFactory,
@@ -191,7 +192,7 @@ class KnowledgeImportService:
                 select(KnowledgeConflict.id)
                 .where(
                     KnowledgeConflict.organization_id == draft.organization_id,
-                    KnowledgeConflict.lifecycle_status == "open",
+                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                     KnowledgeConflict.status.in_(CONFLICT_STATUSES),
                     (KnowledgeConflict.draft_id == draft.id)
                     | (KnowledgeConflict.other_draft_id == draft.id),
@@ -673,7 +674,7 @@ class KnowledgeImportService:
                     if self.source_prefix
                     else []
                 ),
-                KnowledgeConflict.lifecycle_status == "open",
+                KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                 KnowledgeConflict.draft_id.not_in(
                     select(KnowledgeDraft.id)
                     .join(KnowledgeDraft.topic)

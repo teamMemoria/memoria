@@ -26,3 +26,10 @@ def test_every_outcome_has_one_api_name_and_back():
 
 def test_assessments_read_the_same_table():
     assert RESULTS is RESULT_FOR_NAME
+
+
+def test_resolution_status_matches_the_database_check():
+    from backend.entities.results import ResolutionStatus
+
+    # ck_knowledge_conflicts_lifecycle and ck_feedback_flags_status allow these.
+    assert {status.value for status in ResolutionStatus} == {"open", "resolved"}

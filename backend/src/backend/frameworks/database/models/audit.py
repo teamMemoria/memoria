@@ -24,6 +24,7 @@ from backend.entities.results import (
     FindingCategory,
     FindingResult,
     ManagerReviewOutcome,
+    ResolutionStatus,
 )
 from backend.frameworks.database.models.columns import str_enum
 from backend.frameworks.database.models.conversation import Agent, Conversation, Turn
@@ -185,7 +186,9 @@ class FeedbackFlag(Base):
     reason: Mapped[str] = mapped_column(Text)
     agent_context: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
-        String(20), default="open", server_default="open"
+        String(20),
+        default=ResolutionStatus.OPEN,
+        server_default=ResolutionStatus.OPEN.value,
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     flagged_at: Mapped[datetime] = mapped_column(

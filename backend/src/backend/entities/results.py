@@ -66,6 +66,13 @@ class EntryStatus(StrEnum):
     WITHDRAWN = "withdrawn"
 
 
+class ResolutionStatus(StrEnum):
+    """Whether a knowledge conflict or a feedback flag still needs someone's attention."""
+
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
 class DraftStatus(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"
