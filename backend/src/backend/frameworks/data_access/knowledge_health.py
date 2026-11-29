@@ -1,14 +1,22 @@
 """Organization-scoped knowledge health queries and explicit reviewer actions."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import DateTime, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.config import Settings, get_settings
 from backend.entities.knowledge import require_approver
+from backend.entities.knowledge_health import (
+    DEFAULT_LIMITS,
+    HealthLimits,
+    recent_calls_since,
+    require_open_conflict,
+    stale_before,
+    still_disputed,
+)
 from backend.entities.results import ResolutionStatus
+from backend.frameworks.data_access.knowledge_import import IMPORT_LOCK
 from backend.frameworks.database.models import (
     Conversation,
     DraftStatus,
@@ -37,14 +45,13 @@ async def find_supported_conflicts(
     *,
     organization_id: int,
     now: datetime,
-    settings: Settings | None = None,
+    limits: HealthLimits = DEFAULT_LIMITS,
 ) -> list[SupportedConflict]:
     """Report stored disagreements backed by enough distinct recent calls.
 
     The pipeline/reviewer supplies the disagreement link; different answer text
     alone is not evidence of a contradiction. This query never opens a dispute.
     """
-    settings = settings or get_settings()
     call_time = func.coalesce(
         Conversation.synthetic_started_at,
         cast(Conversation.conversation_date, DateTime(timezone=True)),
@@ -63,7 +70,7 @@ async def find_supported_conflicts(
         .where(
             knowledge_draft_conversations.c.draft_id == KnowledgeDraft.id,
             knowledge_draft_conversations.c.organization_id == organization_id,
-            call_time >= now - timedelta(days=settings.knowledge_recent_call_days),
+            call_time >= recent_calls_since(now, limits),
             call_time <= now,
         )
         .correlate(KnowledgeDraft)
@@ -88,12 +95,12 @@ async def find_supported_conflicts(
             KnowledgeDraft.status == DraftStatus.PENDING,
             KnowledgeEntry.status == EntryStatus.APPROVED,
             KnowledgeDraft.topic_id == KnowledgeEntry.topic_id,
-            support >= settings.knowledge_conflict_threshold,
+            support >= limits.conflict_threshold,
         )
         .order_by(KnowledgeConflict.id)
     )
     return [
-        SupportedConflict(*row, settings.knowledge_conflict_threshold)
+        SupportedConflict(*row, limits.conflict_threshold)
         for row in (await session.execute(statement)).all()
     ]
 
@@ -103,10 +110,9 @@ async def find_stale_entries(
     *,
     organization_id: int,
     now: datetime,
-    settings: Settings | None = None,
+    limits: HealthLimits = DEFAULT_LIMITS,
 ) -> list[KnowledgeEntry]:
     """Unconfirmed entries age from approval, confirmed ones from confirmation."""
-    settings = settings or get_settings()
     return list(
         await session.scalars(
             select(KnowledgeEntry)
@@ -117,24 +123,46 @@ async def find_stale_entries(
                 func.coalesce(
                     KnowledgeEntry.last_confirmed_at, KnowledgeReview.reviewed_at
                 )
-                < now - timedelta(days=settings.knowledge_stale_entry_days),
+                < stale_before(now, limits),
             )
             .order_by(KnowledgeEntry.id)
         )
     )
 
 
-async def _review_topic(session, membership, topic_id):
+async def _lock_for_review(session, membership):
     # Share the import/approval lock so a disappearing pipeline conflict cannot
     # race a reviewer's dispute action.
-    require_approver(
-        membership.can_approve_knowledge,
-        membership.organization_id,
-        membership.organization_id,
-    )
+    if not membership.can_approve_knowledge:
+        raise PermissionError("Manager role required for knowledge approval")
     await session.execute(
-        select(func.pg_advisory_xact_lock(7901, membership.organization_id))
+        select(func.pg_advisory_xact_lock(IMPORT_LOCK, membership.organization_id))
     )
+
+
+async def _open_conflicts(session, organization_id, topic_id) -> int:
+    return await session.scalar(
+        select(func.count(KnowledgeConflict.id))
+        .join(KnowledgeDraft, KnowledgeDraft.id == KnowledgeConflict.draft_id)
+        .where(
+            KnowledgeConflict.organization_id == organization_id,
+            KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
+            KnowledgeDraft.topic_id == topic_id,
+        )
+    )
+
+
+async def settle_topic_dispute(session, topic: Topic) -> None:
+    """Clear a topic's dispute once it has no open conflict left."""
+    if topic.disputed and not still_disputed(
+        await _open_conflicts(session, topic.organization_id, topic.id)
+    ):
+        topic.disputed = False
+        await session.flush()
+
+
+async def _review_topic(session, membership, topic_id):
+    await _lock_for_review(session, membership)
     topic = await session.scalar(
         select(Topic)
         .where(
@@ -144,6 +172,11 @@ async def _review_topic(session, membership, topic_id):
     )
     if topic is None:
         raise ValueError("Topic not found in reviewer's organization")
+    require_approver(
+        membership.can_approve_knowledge,
+        membership.organization_id,
+        topic.organization_id,
+    )
     return topic
 
 
@@ -155,18 +188,9 @@ async def mark_topic_disputed(
 ) -> Topic:
     """Explicit reviewer action: pause scoring for a topic with an open conflict."""
     topic = await _review_topic(session, membership, topic_id)
-    open_conflict = await session.scalar(
-        select(KnowledgeConflict.id)
-        .join(KnowledgeDraft, KnowledgeDraft.id == KnowledgeConflict.draft_id)
-        .where(
-            KnowledgeConflict.organization_id == membership.organization_id,
-            KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-            KnowledgeDraft.topic_id == topic_id,
-        )
-        .limit(1)
+    require_open_conflict(
+        await _open_conflicts(session, membership.organization_id, topic_id) > 0
     )
-    if open_conflict is None:
-        raise ValueError("Topic has no open conflict")
     topic.disputed = True
     await session.flush()
     return topic
@@ -179,14 +203,7 @@ async def resolve_knowledge_conflict(
     conflict_id: int,
     now: datetime,
 ) -> KnowledgeConflict:
-    require_approver(
-        membership.can_approve_knowledge,
-        membership.organization_id,
-        membership.organization_id,
-    )
-    await session.execute(
-        select(func.pg_advisory_xact_lock(7901, membership.organization_id))
-    )
+    await _lock_for_review(session, membership)
     conflict = await session.scalar(
         select(KnowledgeConflict)
         .where(
@@ -204,17 +221,5 @@ async def resolve_knowledge_conflict(
         conflict.resolved_at = now
         conflict.updated_at = now
         await session.flush()
-    remaining = await session.scalar(
-        select(KnowledgeConflict.id)
-        .join(KnowledgeDraft, KnowledgeDraft.id == KnowledgeConflict.draft_id)
-        .where(
-            KnowledgeConflict.organization_id == membership.organization_id,
-            KnowledgeDraft.topic_id == topic.id,
-            KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-        )
-        .limit(1)
-    )
-    if remaining is None:
-        topic.disputed = False
-        await session.flush()
+    await settle_topic_dispute(session, topic)
     return conflict
