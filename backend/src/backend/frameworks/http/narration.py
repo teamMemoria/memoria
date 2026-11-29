@@ -11,13 +11,13 @@ from backend.frameworks.http.conversations import AgentDep
 from backend.frameworks.http.demo_scorecards import DemoScorecardsDep
 from backend.frameworks.http.dependencies import ProvidersDep
 from backend.frameworks.http.reviews import ReviewerDep, get_team_call
-from backend.schemas import CallReview
-from backend.services.narration import (
+from backend.frameworks.narration import (
     DEFAULT_CACHE,
     clip_identity,
     read_clip,
     text_hash,
 )
+from backend.schemas import CallReview
 
 router = APIRouter()
 TextDigest = Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")]

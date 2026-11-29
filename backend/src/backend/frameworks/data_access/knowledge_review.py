@@ -21,6 +21,7 @@ from backend.entities.knowledge import (
 )
 from backend.entities.policies import matches_verification
 from backend.frameworks.data_access.authored_policies import authored_policy_version
+from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     SPEAKER_NAMES,
     SessionFactory,
@@ -56,7 +57,6 @@ from backend.schemas.knowledge_review import (
     KnowledgeReviewDetail,
 )
 from backend.schemas.knowledge_review import KnowledgeDraft as KnowledgeDraftSchema
-from backend.services.clock import utc_now
 from backend.use_cases.knowledge import KnowledgeInteractor
 
 STATUS_NAMES = {

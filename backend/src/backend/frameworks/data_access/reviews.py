@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from backend.data.demo_profiles import profile_display_name
 from backend.entities.identity import Permission
+from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     OUTCOME_NAMES,
     RESULT_NAMES,
@@ -62,7 +63,6 @@ from backend.schemas.reviews import (
     FlaggedFeedback,
     TeamConversation,
 )
-from backend.services.clock import utc_now
 from backend.use_cases.record_review_decision import (
     ReviewDecisionInput,
     require_same_decision,
