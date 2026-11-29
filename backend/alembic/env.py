@@ -14,9 +14,12 @@ from backend.core.database import Base
 # access to the values within the .ini file in use.
 config = context.config
 
-# The URL comes from the same settings the app uses (DATABASE_URL, or .env).
+# MIGRATION_DATABASE_URL if set (the admin user in production), else the app's
+# DATABASE_URL. Both come from the app's settings, so .env works too.
 # "%" is doubled because Alembic's config treats it as interpolation.
-config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+config.set_main_option(
+    "sqlalchemy.url", get_settings().migrations_url.replace("%", "%%")
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

@@ -11,6 +11,14 @@ class Settings(BaseSettings):
     """Application settings, read from the environment and the backend .env file."""
 
     database_url: str = "postgresql+psycopg://app:app@localhost:5432/callassist"
+    # MIGRATION_DATABASE_URL. Migrations change tables, so in production they run
+    # as the admin user while the app connects as a user that can only change data.
+    migration_database_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "MIGRATION_DATABASE_URL", "migration_database_url"
+        ),
+    )
 
     # MEMORIA_APP_ENV. Defaults to production so development shortcuts are off
     # unless someone opts in.
@@ -53,6 +61,11 @@ class Settings(BaseSettings):
         extra="ignore",
         populate_by_name=True,
     )
+
+    @property
+    def migrations_url(self) -> str:
+        """The database URL Alembic uses: the admin URL if set, else the app's."""
+        return self.migration_database_url or self.database_url
 
     @property
     def dev_identity_enabled(self) -> bool:
