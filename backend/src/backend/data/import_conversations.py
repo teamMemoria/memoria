@@ -27,7 +27,6 @@ from backend.data.conversation_metrics import (
     compute_conversation_metrics,
 )
 from backend.data.demo_profiles import demo_agent_ids
-from backend.db.session import async_session_factory
 from backend.frameworks.database.models import (
     Agent,
     Conversation,
@@ -35,6 +34,7 @@ from backend.frameworks.database.models import (
     Organization,
     Turn,
 )
+from backend.frameworks.database.session import script_session
 
 REQUIRED_KEYS = ("id", "source", "channel", "turns", "source_fields")
 
@@ -201,7 +201,7 @@ async def dataset_counts(
 
 async def run(path: Path, organization_slug: str) -> None:
     conversations = load_directory(path)
-    async with async_session_factory() as session:
+    async with script_session() as session:
         async with session.begin():
             organization_id = await session.scalar(
                 select(Organization.id).where(Organization.slug == organization_slug)

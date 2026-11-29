@@ -1,4 +1,5 @@
 import logging
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -7,8 +8,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.sql.elements import TextClause
 
 from backend.core.config import Settings
-from backend.db import session as session_module
-from backend.db.session import get_db_session
+from backend.frameworks.http.dependencies import get_db_session
 from backend.main import app
 
 
@@ -38,19 +38,21 @@ def test_readiness_executes_select_one():
     assert str(statement) == "SELECT 1"
 
 
+def request_with_sessions(session_context):
+    """A stand-in request whose app holds one database session factory."""
+    database = SimpleNamespace(sessions=lambda: session_context)
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(database=database))
+    )
+
+
 @pytest.mark.asyncio
-async def test_session_dependency_closes_session(monkeypatch):
+async def test_session_dependency_closes_session():
     session = AsyncMock()
     session_context = AsyncMock()
     session_context.__aenter__.return_value = session
 
-    monkeypatch.setattr(
-        session_module,
-        "async_session_factory",
-        lambda: session_context,
-    )
-
-    dependency = get_db_session()
+    dependency = get_db_session(request_with_sessions(session_context))
     yielded_session = await anext(dependency)
     await dependency.aclose()
 
@@ -59,16 +61,10 @@ async def test_session_dependency_closes_session(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_session_dependency_closes_session_after_error(monkeypatch):
+async def test_session_dependency_closes_session_after_error():
     session_context = AsyncMock()
 
-    monkeypatch.setattr(
-        session_module,
-        "async_session_factory",
-        lambda: session_context,
-    )
-
-    dependency = get_db_session()
+    dependency = get_db_session(request_with_sessions(session_context))
     await anext(dependency)
 
     with pytest.raises(RuntimeError, match="request failed"):
@@ -115,3 +111,20 @@ def test_app_shutdown_disposes_the_engine(monkeypatch):
         engine.dispose.assert_not_awaited()
 
     engine.dispose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_script_session_closes_its_pool(monkeypatch):
+    from backend.frameworks.database import session as database_session
+
+    session = AsyncMock()
+    context = AsyncMock()
+    context.__aenter__.return_value = session
+    database = SimpleNamespace(sessions=lambda: context, close=AsyncMock())
+    monkeypatch.setattr(database_session, "create_database", lambda url: database)
+
+    async with database_session.script_session("postgresql+psycopg://x@y/z") as yielded:
+        assert yielded is session
+
+    context.__aexit__.assert_awaited_once()
+    database.close.assert_awaited_once()

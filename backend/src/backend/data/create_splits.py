@@ -14,8 +14,8 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.db.session import async_session_factory
 from backend.frameworks.database.models import Agent, Conversation, Topic
+from backend.frameworks.database.session import script_session
 
 DEFAULT_DEVELOPMENT_RATIO = 0.7
 DEFAULT_SEED = 43
@@ -282,7 +282,7 @@ async def load_records(session: AsyncSession) -> list[ConversationRecord]:
 
 
 async def run(development_ratio: float, seed: int, output_dir: Path) -> None:
-    async with async_session_factory() as session:
+    async with script_session() as session:
         records = await load_records(session)
     split = create_splits(records, development_ratio=development_ratio, seed=seed)
     manifests = build_manifests(split, development_ratio=development_ratio, seed=seed)
