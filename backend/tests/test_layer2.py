@@ -7,7 +7,7 @@ import pytest
 import backend.data.layer2_evaluation as evaluation
 from backend.data.layer2_evaluation import answer_key, evaluate
 from backend.data.value_claims import claims, values
-from backend.entities.inferred_knowledge import Claim, Settings, agrees, learn
+from backend.entities.inferred_knowledge import AgreementSettings, Claim, agrees, learn
 
 SCOPE = ("promo_code_invalid", (), "days")
 PROMO = frozenset({"promo", "cod", "valid"})
@@ -20,7 +20,7 @@ def calls(said, start=0, subject=PROMO, scope=SCOPE):
 
 def outcomes(claims_):
     return sorted(
-        (t.decide(Settings()), t.votes()[0][0] if t.votes() else None)
+        (t.decide(AgreementSettings()), t.votes()[0][0] if t.votes() else None)
         for t in learn(claims_)
     )
 
@@ -57,7 +57,7 @@ def test_a_call_counts_once_and_a_list_of_values_does_not_vote():
     (listed,) = learn(
         calls(["7 days"] * 10) + calls(["30 days"] * 10)
     )  # same calls, two values
-    assert listed.votes() == [] and listed.decide(Settings()) == "undecided"
+    assert listed.votes() == [] and listed.decide(AgreementSettings()) == "undecided"
 
 
 def test_same_value_can_answer_different_questions_and_scopes_stay_apart():

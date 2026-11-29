@@ -1,6 +1,6 @@
 """Check that recurring replies are reviewable evidence only."""
 
-from backend.entities.inferred_knowledge import Settings as KnowledgeSettings
+from backend.entities.inferred_knowledge import AgreementSettings
 from backend.interface_adapters.drafts import draft_candidates
 
 
@@ -35,7 +35,7 @@ def test_recurring_questions_preserve_each_variant_and_require_exact_evidence():
         ],
     }
     results = draft_candidates(
-        "org", conversations, KnowledgeSettings(min_calls=2), [candidate]
+        "org", conversations, AgreementSettings(min_calls=2), [candidate]
     )
     (draft,) = results["drafts"]
     assert (
@@ -49,5 +49,5 @@ def test_recurring_questions_preserve_each_variant_and_require_exact_evidence():
     }
     candidate["occurrences"][0]["observations"][1][2] = "An invented quote"
     assert not draft_candidates(
-        "org", conversations, KnowledgeSettings(min_calls=2), [candidate]
+        "org", conversations, AgreementSettings(min_calls=2), [candidate]
     )["drafts"]

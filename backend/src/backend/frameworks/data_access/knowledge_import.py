@@ -28,8 +28,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.entities.inferred_knowledge import Settings as AgreementSettings
-from backend.entities.inferred_knowledge import agrees
+from backend.entities.inferred_knowledge import AgreementSettings, agrees
 from backend.entities.knowledge_import import (
     CONFLICT_STATUSES,
     IMPORTABLE_STATUSES,
