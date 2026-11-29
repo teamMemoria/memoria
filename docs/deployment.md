@@ -1,0 +1,43 @@
+# Deploy Memoria
+
+Railway runs the API and PostgreSQL. Netlify builds and serves the frontend. The public school demo lets visitors choose a seeded Agent or Manager profile. Use approved demo data and leave demo access off for deployments that require authenticated users.
+
+## Railway backend
+
+1. Connect the Railway service to the Memoria repository and deploy `main`.
+2. Use the repository root `/` as the build context and select `/backend/Dockerfile` as the Dockerfile path. You can also set `RAILWAY_DOCKERFILE_PATH=/backend/Dockerfile`. The image needs both `backend/` and `ml/`.
+3. Enable the `vector` extension on the hosted PostgreSQL database. Set `DATABASE_URL` as a Railway secret using the `postgresql+psycopg://` driver.
+4. Generate a public HTTPS domain. Set the Railway health check to `/health` and check `/ready` separately for database connectivity.
+
+The image installs locked dependencies, applies Alembic migrations, and starts Uvicorn on Railway's `PORT`. Keep one replica while the startup script runs migrations. Move migrations to a one-time deployment step before scaling to multiple replicas.
+
+| Variable | Value for the hosted demo |
+| --- | --- |
+| `MEMORIA_APP_ENV` | `production` |
+| `MEMORIA_PUBLIC_DEMO` | `true` |
+| `MEMORIA_CORS_ORIGINS` | The exact Netlify origin, such as `https://memoria-ftl.netlify.app` |
+
+Use comma-separated origins if more than one frontend has access. Include the scheme and optional port, without a path.
+
+## Netlify frontend
+
+Connect the Netlify site to `main`. The repository's [Netlify config](../netlify.toml) sets the base to `frontend`, uses Node 22, runs `npm run build`, publishes `dist`, and routes browser refreshes through `index.html`.
+
+| Build variable | Value for the hosted demo |
+| --- | --- |
+| `VITE_API_BASE_URL` | The Railway HTTPS origin without a trailing `/api` |
+| `VITE_DEMO_LOGIN` | `true` |
+
+Set the build variables in Netlify and rebuild whenever they change. The frontend loads profiles from `/api/demo/profiles` and sends the selected ID as `X-Dev-User`. The API checks that profile's organization membership and permissions.
+
+## Optional demo features
+
+- **Layer 2 pilot.** Set `LAYER2_TEMPLATE_PILOT=true` on Railway and `VITE_LAYER2_TEMPLATE_PILOT=true` on Netlify. Redeploy both services, then use **Generate pilot drafts** from the Manager's Knowledge Base. Eligible consensus drafts can be approved automatically, and other drafts stay in the review queue.
+- **Archived scorecards.** If the hosted demo uses the prepared 25-call archive, set `MEMORIA_SIMULATION_FILE` on Railway to the path of the archive available to the service and set `VITE_HOSTED_DEMO_SCORECARDS=true` on Netlify. The backend limits the demo list to authorized calls in the archive and serves their scores read-only.
+
+## Verify and recover
+
+1. Check the deployed commit and Railway logs for successful migrations and API startup. Confirm that `/health` and `/ready` both return HTTP 200.
+2. Open the Netlify site as an Agent and a Manager. Check conversation access, assessment evidence, and the Knowledge Base. Use disposable demo records for write checks.
+3. Check CORS preflights from the exact Netlify origin for GET requests with `X-Dev-User` and JSON writes with `Content-Type` and `X-Dev-User`. Verify that an unlisted origin gets no allow-origin header.
+4. If a release needs to be rolled back, redeploy the last working application release after confirming it supports the deployed database schema. Coordinate any database recovery separately.

@@ -53,7 +53,7 @@ header:
 request gets `401` unless `MEMORIA_PUBLIC_DEMO=true` explicitly enables the
 seeded-profile demo. In that mode, only IDs listed in `demo_profiles.toml` are
 accepted, and stored membership and route permissions still control access.
-See [deployed frontend access](deployed-frontend-access.md).
+See [deployment](../../docs/deployment.md) for the hosted demo settings.
 
 ### How an identity enters the request context
 
@@ -585,4 +585,4 @@ form weights and null human approvals before anything is saved. It does not
 choose obligations or replace the policy parser's eligibility/interpretation
 checks. Partial category failures retain independently valid results in the run;
 Manager decisions remain separate. No frontend component imports an engine.
-See `frontend/ASSESSMENT-INTEGRATION.md` for composition and PR boundaries.
+See [frontend assessment data](../../frontend/README.md#assessment-data) for the data flow.
