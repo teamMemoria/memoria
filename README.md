@@ -1,6 +1,6 @@
 # Memoria
 
-**Post-conversation coaching for customer-service teams.**
+**Call scoring and knowledge drafts for customer-service teams.**
 
 Memoria helps support agents understand how they handled a completed customer conversation and where they can improve. It connects quality assessments to transcript evidence and company knowledge, giving agents and managers a concrete starting point for coaching.
 
@@ -110,7 +110,7 @@ backend/
   tests/                   Unit, integration, and architecture checks
 
 ml/                        Assessment rules, templates, evidence, and evaluation
-docs/                      Architecture documentation
+docs/                      Architecture and deployment documentation
 docker-compose.yml         Local database, demo setup, and API
 netlify.toml               Frontend hosting configuration
 ```
@@ -200,20 +200,7 @@ For native backend setup, data commands, and migrations, see the [backend guide]
 
 ## Hosting
 
-Netlify builds `frontend/` with `npm run build`, publishes `dist/`, and redirects application routes to `index.html`.
-
-Railway builds the backend using repository root `/` and Dockerfile `/backend/Dockerfile`. Set `DATABASE_URL` through the hosting environment. The startup script applies migrations before launching Uvicorn.
-
-For the public school demo:
-
-| Service | Setting |
-| --- | --- |
-| Netlify | `VITE_API_BASE_URL` = backend HTTPS origin, without `/api` |
-| Netlify | `VITE_DEMO_LOGIN=true` |
-| Railway | `MEMORIA_PUBLIC_DEMO=true` |
-| Railway | `MEMORIA_CORS_ORIGINS` = exact frontend origin |
-
-Frontend environment variables are embedded at build time, so changing them requires a rebuild. Additional pilot and archived-scorecard configuration is described in the [hosted access guide](backend/docs/deployed-frontend-access.md) and [frontend guide](frontend/README.md).
+See the [deployment guide](docs/deployment.md) to set up Railway and Netlify, configure the hosted demo, and verify a release.
 
 ## Development checks
 
@@ -225,7 +212,8 @@ uv sync --frozen
 uv run ruff check
 uv run ruff check ../ml
 uv run pytest
-uv run python -m pytest ../ml -q
+cd ..
+uv run --project backend --frozen python -m pytest ml -q
 ```
 
 Backend database tests recreate a separate disposable test database. Use local development credentials and a dedicated test database.
@@ -243,13 +231,7 @@ GitHub Actions also checks formatting, migration consistency, schema drift, back
 
 ## Data and prototype limitations
 
-The curated course corpus contains HarperValleyBank voice conversations and ABCD support chats. Source conversations remain in the separate data repository. Generated dates are stored separately from original timestamps.
-
 Layer 1 supplies authored generic policies. The optional Layer 2 pilot identifies recurring company facts, currently emphasizing values such as prices and durations. In the pilot, facts supported by at least 10 calls and 70% agreement can be published automatically, subject to conflict and review-state checks. Agreement does not independently establish correctness; repeated mistakes can produce incorrect guidance.
-
-Archived assessments and generated narration are demonstration artifacts. Narration does not represent the original customer-call recording. Existing AI-generated evaluation labels do not establish independently measured assessment accuracy.
-
-Agent performance comparisons over time remain planned work.
 
 ## Team
 

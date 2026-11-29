@@ -1,4 +1,4 @@
-# How Netlify builds and serves the frontend. See "Deploying" in frontend/README.md.
+# How Netlify builds and serves the frontend. See docs/deployment.md.
 # VITE_DEMO_LOGIN and VITE_API_BASE_URL are set in the Netlify dashboard, not here.
 [build]
   base = "frontend"
