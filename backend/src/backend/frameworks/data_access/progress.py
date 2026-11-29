@@ -13,7 +13,12 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.entities.identity import Permission
-from backend.entities.progress import DateRange, ProgressPeriod, periods_in
+from backend.entities.progress import (
+    NO_RESULTS,
+    DateRange,
+    ProgressPeriod,
+    periods_in,
+)
 from backend.frameworks.data_access.database import (
     AgentIdentity,
     SessionFactory,
@@ -57,13 +62,8 @@ async def load_progress(
         # The query splits each period by topic; progress adds the topics together.
         for point in points:
             by_category = findings[utc_day(point.period_start)]
-            passes, needs_work, cannot_assess = by_category.get(
-                point.category, (0, 0, 0)
-            )
             by_category[point.category] = (
-                passes + point.counts.passes,
-                needs_work + point.counts.needs_work,
-                cannot_assess + point.counts.cannot_assess,
+                by_category.get(point.category, NO_RESULTS) + point.counts
             )
 
         # Grouped by the label, so PostgreSQL sees one expression, not two copies
