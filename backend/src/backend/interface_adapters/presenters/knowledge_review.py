@@ -10,8 +10,7 @@ from backend.entities.policies import (
     FAQ_KEY,
     GOLD_EXTENSION_KEY,
     SOURCE_PREFIX,
-    matches_verification,
-    verification_source,
+    usable_reference,
 )
 from backend.entities.results import DraftStatus, ReviewAction, Speaker
 from backend.interface_adapters.presenters.assessments import (
@@ -58,28 +57,20 @@ def _decision(draft: KnowledgeDraft) -> KnowledgeDecision | None:
             member.user.external_id, member.user.display_name
         )
         if member
-        else "Unknown reviewer",
+        else "System",
         decided_at=iso_timestamp(review.reviewed_at),
     )
 
 
-def pinned_draft_reference(draft) -> dict[str, str] | None:
+def pinned_draft_reference(draft, *, allow_legacy=False) -> dict[str, str] | None:
     if draft.edited_question is not None:
         return None
-    source = verification_source(draft.source_key, draft.answer_text)
-    if source is None:
-        return None
-    _, quote, url = source
-    stored = draft.verification_reference
-    if stored is not None and not matches_verification(
-        draft.source_key, draft.answer_text, stored.get("quote", ""), stored.get("url")
-    ):
-        return None
-    return {
-        "title": "ABCD publisher guideline",
-        "url": url,
-        "quote": "\n".join(quote) if isinstance(quote, tuple) else quote,
-    }
+    return usable_reference(
+        draft.source_key,
+        draft.answer_text,
+        draft.verification_reference,
+        allow_legacy=allow_legacy,
+    )
 
 
 def draft_version(draft):
@@ -175,7 +166,7 @@ def draft_schema(
         can_attach_verification=(
             draft.status is DraftStatus.PENDING
             and draft.edited_question is None
-            and verification_source(draft.source_key, draft.answer_text) is not None
+            and usable_reference(draft.source_key, draft.answer_text) is not None
         ),
         authored_policy_version=authored_policy_version,
         decision=_decision(draft),
