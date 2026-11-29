@@ -21,8 +21,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.db.session import async_session_factory
 from backend.frameworks.database.models import Conversation, Organization, Topic
+from backend.frameworks.database.session import script_session
 
 DEFAULT_MAPPING = Path(__file__).with_name("topic_mapping.toml")
 
@@ -116,7 +116,7 @@ async def topic_counts(
 
 async def run(mapping_path: Path, organization_slug: str) -> None:
     mapping = load_mapping(mapping_path)
-    async with async_session_factory() as session:
+    async with script_session() as session:
         try:
             async with session.begin():
                 organization_id = await session.scalar(

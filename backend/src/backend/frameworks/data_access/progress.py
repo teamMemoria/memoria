@@ -1,24 +1,23 @@
 """An agent's results over time, for the agent themself or a Manager.
 
-Counts come from ``backend.db.performance_trends`` and are grouped into UTC
-calendar periods by the conversation's ``synthetic_started_at``. Conversations
+Counts come from ``get_agent_category_trends``, grouped into UTC calendar
+periods by the conversation's ``synthetic_started_at``. Conversations
 without that time are left out. Agents only see the agent record linked to
 their own membership; Managers see any agent in their own organization.
 """
 
 from collections import defaultdict
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.db.performance_trends import (
-    DateWindow,
-    TrendPeriod,
-    get_agent_performance_trends,
-)
 from backend.entities.identity import Permission
-from backend.entities.progress import DateRange, ProgressPeriod, periods_in
+from backend.entities.progress import (
+    DateRange,
+    ProgressPeriod,
+    periods_in,
+)
 from backend.frameworks.data_access.database import (
     AgentIdentity,
     SessionFactory,
@@ -27,14 +26,11 @@ from backend.frameworks.data_access.database import (
     load_membership,
     unavailable_on_database_error,
 )
+from backend.frameworks.data_access.performance_trends import get_agent_category_trends
 from backend.frameworks.data_access.reviews import agent_identities
 from backend.frameworks.database.models import Conversation, UserRole
 from backend.interface_adapters.presenters.progress import present_progress
 from backend.schemas.progress import AgentProgress
-
-
-def utc_midnight(day: date) -> datetime:
-    return datetime.combine(day, time.min, tzinfo=UTC)
 
 
 def utc_day(value: datetime) -> date:
@@ -54,31 +50,21 @@ async def load_progress(
     calls = {}
     # An agent membership without a linked agent record has no calls yet.
     if agent_key is not None:
-        # date_trunc follows the session time zone; periods are UTC calendar periods.
-        await session.execute(text("SET LOCAL TIME ZONE 'UTC'"))
-        window = DateWindow(
-            utc_midnight(dates.first), utc_midnight(dates.last + timedelta(days=1))
-        )
-        points = await get_agent_performance_trends(
-            session, agent_id=agent_key, window=window, period=TrendPeriod(period)
-        )
-        # The query splits each period by topic; progress adds the topics together.
-        for point in points:
-            by_category = findings[utc_day(point.period_start)]
-            passes, needs_work, cannot_assess = by_category.get(
-                point.category, (0, 0, 0)
-            )
-            by_category[point.category] = (
-                passes + point.counts.passes,
-                needs_work + point.counts.needs_work,
-                cannot_assess + point.counts.cannot_assess,
-            )
+        window = dates.window()
+        for point in await get_agent_category_trends(
+            session,
+            organization_id=organization_id,
+            agent_id=agent_key,
+            window=window,
+            period=period,
+        ):
+            findings[utc_day(point.period_start)][point.category] = point.counts
 
         # Grouped by the label, so PostgreSQL sees one expression, not two copies
-        # with separate parameters.
-        bucket = func.date_trunc(period.value, Conversation.synthetic_started_at).label(
-            "period_start"
-        )
+        # with separate parameters. UTC periods, whatever the session time zone.
+        bucket = func.date_trunc(
+            period.value, Conversation.synthetic_started_at, "UTC"
+        ).label("period_start")
         rows = await session.execute(
             select(bucket, func.count())
             .where(

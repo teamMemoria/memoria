@@ -13,9 +13,9 @@ from backend.entities.identity import (
     can_read_agent_record,
 )
 from backend.errors import ProviderUnavailableError
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.frameworks.http.auth import require_permission
 from backend.main import create_app
-from backend.providers.fixtures import create_fixture_providers
 
 ALEX = "agent-alex-morgan"
 SAM = "agent-sam-rivera"

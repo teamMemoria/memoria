@@ -1,7 +1,7 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "Memoria API: call assessments, coaching feedback and the knowledge base"
 readme = "README.md"
 authors = [
     { name = "ritvik", email = "ritvik.aggarwal2106@gmail.com" }
@@ -18,7 +18,6 @@ dependencies = [
 ]
 
 [project.scripts]
-backend = "backend:main"
 import-conversations = "backend.data.import_conversations:main"
 assign-topics = "backend.data.assign_topics:main"
 create-splits = "backend.data.create_splits:main"

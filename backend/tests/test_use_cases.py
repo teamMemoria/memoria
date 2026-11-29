@@ -153,25 +153,20 @@ async def test_application_settings_own_separate_resources():
     await b.state.database.close()
 
 
-async def test_http_dependency_uses_request_app_not_legacy_global(monkeypatch):
+async def test_http_dependency_uses_the_request_apps_database():
     from unittest.mock import AsyncMock
 
-    from backend.db import session as legacy
+    from backend.frameworks.http.dependencies import get_db_session
 
     session = AsyncMock()
     context = AsyncMock()
     context.__aenter__.return_value = session
-    monkeypatch.setattr(
-        legacy,
-        "async_session_factory",
-        lambda: (_ for _ in ()).throw(AssertionError("global session used")),
-    )
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(database=SimpleNamespace(sessions=lambda: context))
         )
     )
-    generator = legacy.get_db_session(request)
+    generator = get_db_session(request)
     assert await anext(generator) is session
     await generator.aclose()
     context.__aexit__.assert_awaited_once()

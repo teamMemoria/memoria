@@ -10,7 +10,7 @@ from backend.entities.draft_matches import (
     promo_exchange,
 )
 from backend.entities.guidelines import GUIDELINES, PROMO_AGE
-from backend.entities.inferred_knowledge import Claim, Settings, learn
+from backend.entities.inferred_knowledge import AgreementSettings, Claim, learn
 from backend.entities.policies import (
     EXTENSION_ANSWER,
     EXTENSION_KEY,
@@ -54,7 +54,9 @@ def _pending_draft(organization, key):
     }
 
 
-def draft_candidates(organization, conversations, settings: Settings, questions=()):
+def draft_candidates(
+    organization, conversations, settings: AgreementSettings, questions=()
+):
     exchanges = {}
     claims = []
     for conversation in conversations:

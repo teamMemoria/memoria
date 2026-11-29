@@ -23,7 +23,12 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
-from backend.entities.results import DraftStatus, EntryStatus, ReviewAction
+from backend.entities.results import (
+    DraftStatus,
+    EntryStatus,
+    ResolutionStatus,
+    ReviewAction,
+)
 from backend.frameworks.database.models.columns import str_enum
 from backend.frameworks.database.models.conversation import Conversation, Topic
 from backend.frameworks.database.models.organization import (
@@ -349,7 +354,9 @@ class KnowledgeConflict(Base):
     )
     # Keep the pipeline status separate from a reviewer's resolution lifecycle.
     lifecycle_status: Mapped[str] = mapped_column(
-        String(20), default="open", server_default="open"
+        String(20),
+        default=ResolutionStatus.OPEN,
+        server_default=ResolutionStatus.OPEN.value,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

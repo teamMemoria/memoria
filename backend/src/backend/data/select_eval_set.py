@@ -23,7 +23,6 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from backend.db.session import async_session_factory
 from backend.frameworks.database.models import (
     Agent,
     Conversation,
@@ -31,6 +30,7 @@ from backend.frameworks.database.models import (
     Topic,
     Turn,
 )
+from backend.frameworks.database.session import script_session
 
 DEFAULT_OUT = Path("evaluation/scoring_template.csv")
 DEFAULT_PER_DATASET = 14
@@ -100,7 +100,7 @@ def write_template(
 
 
 async def load_candidates() -> list[Candidate]:
-    async with async_session_factory() as session:
+    async with script_session() as session:
         rows = await session.execute(
             select(
                 Conversation.curated_id,

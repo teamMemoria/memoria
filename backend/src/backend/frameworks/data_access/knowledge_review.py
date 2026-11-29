@@ -20,7 +20,9 @@ from backend.entities.knowledge import (
     KnowledgeInput,
 )
 from backend.entities.policies import matches_verification
+from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.authored_policies import authored_policy_version
+from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     SPEAKER_NAMES,
     SessionFactory,
@@ -30,6 +32,7 @@ from backend.frameworks.data_access.database import (
     unavailable_on_database_error,
 )
 from backend.frameworks.data_access.knowledge_approval import approve_draft
+from backend.frameworks.data_access.knowledge_health import settle_topic_dispute
 from backend.frameworks.data_access.knowledge_import import IMPORT_LOCK
 from backend.frameworks.database.models import (
     DraftStatus,
@@ -41,6 +44,7 @@ from backend.frameworks.database.models import (
     KnowledgeReview,
     OrganizationMembership,
     ReviewAction,
+    Topic,
     knowledge_draft_conversations,
 )
 from backend.interface_adapters.ports import RecordNotFoundError
@@ -56,7 +60,6 @@ from backend.schemas.knowledge_review import (
     KnowledgeReviewDetail,
 )
 from backend.schemas.knowledge_review import KnowledgeDraft as KnowledgeDraftSchema
-from backend.services.clock import utc_now
 from backend.use_cases.knowledge import KnowledgeInteractor
 
 STATUS_NAMES = {
@@ -147,7 +150,7 @@ class DatabaseKnowledgeReviewProvider:
                 select(KnowledgeConflict)
                 .where(
                     KnowledgeConflict.organization_id == organization_id,
-                    KnowledgeConflict.lifecycle_status == "open",
+                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                     KnowledgeConflict.draft_id.in_(ids)
                     | KnowledgeConflict.other_draft_id.in_(ids),
                 )
@@ -429,7 +432,7 @@ class KnowledgeTransaction:
             select(KnowledgeConflict.id)
             .where(
                 KnowledgeConflict.organization_id == membership.organization_id,
-                KnowledgeConflict.lifecycle_status == "open",
+                KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                 (KnowledgeConflict.draft_id == draft.id)
                 | (KnowledgeConflict.other_draft_id == draft.id),
                 KnowledgeConflict.status.in_(["possible_conflict", "unresolved"]),
@@ -497,15 +500,32 @@ class KnowledgeTransaction:
             )
         )
         if withdrawn:
-            await session.execute(
-                update(KnowledgeConflict)
-                .where(
-                    KnowledgeConflict.organization_id == draft.organization_id,
-                    KnowledgeConflict.other_entry_id.in_(withdrawn),
-                    KnowledgeConflict.lifecycle_status == "open",
+            resolved_drafts = set(
+                await session.scalars(
+                    update(KnowledgeConflict)
+                    .where(
+                        KnowledgeConflict.organization_id == draft.organization_id,
+                        KnowledgeConflict.other_entry_id.in_(withdrawn),
+                        KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
+                    )
+                    .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
+                    .returning(KnowledgeConflict.draft_id)
                 )
-                .values(lifecycle_status="resolved", resolved_at=now)
             )
+            # The same rule as resolving a conflict by hand: a topic stops being
+            # disputed once its last open conflict is resolved.
+            for topic in await session.scalars(
+                select(Topic).where(
+                    Topic.organization_id == draft.organization_id,
+                    Topic.id.in_(
+                        select(KnowledgeDraft.topic_id).where(
+                            KnowledgeDraft.organization_id == draft.organization_id,
+                            KnowledgeDraft.id.in_(resolved_drafts),
+                        )
+                    ),
+                )
+            ):
+                await settle_topic_dispute(session, topic)
             await session.execute(
                 delete(KnowledgeDraftEntryMatch).where(
                     KnowledgeDraftEntryMatch.organization_id == draft.organization_id,

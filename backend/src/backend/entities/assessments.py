@@ -5,15 +5,12 @@ import json
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from backend.entities.results import FindingResult
+from backend.entities.results import RESULT_FOR_NAME, FindingResult
 
 CRITERION_IDS = ("procedure", "answer-support", "completeness", "communication-style")
 REPORT_SCHEMA_VERSION = 1
-RESULTS = {
-    "meets-criteria": FindingResult.PASS,
-    "needs-review": FindingResult.NEEDS_WORK,
-    "cannot-assess": FindingResult.CANNOT_ASSESS,
-}
+# Kept under this name for existing callers; the table lives in results.py.
+RESULTS = RESULT_FOR_NAME
 
 
 @dataclass(frozen=True)

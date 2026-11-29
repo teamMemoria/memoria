@@ -7,13 +7,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
+from backend.frameworks.fixtures.data import CALLS, NORTHWIND
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.frameworks.http import narration
+from backend.frameworks.narration import clip_identity, clip_key, read_clip, text_hash
 from backend.main import create_app
-from backend.providers.fixture_data import CALLS, NORTHWIND
-from backend.providers.fixtures import create_fixture_providers
 from backend.schemas import CallReview
 from backend.schemas.reviews import FindingReviewDetail
-from backend.services.narration import clip_identity, clip_key, read_clip, text_hash
 
 ALEX = "agent-alex-morgan"
 MAYA = "manager-maya-chen"

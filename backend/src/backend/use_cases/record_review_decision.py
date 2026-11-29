@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
+from backend.entities.results import OUTCOME_FOR_NAME, RESULT_FOR_NAME
 from backend.errors import ConflictError
 
 
@@ -43,17 +44,16 @@ def require_same_decision(
 
 def validate_review_decision(decision: ReviewDecisionInput) -> ReviewDecisionInput:
     """The same decision invariants for HTTP and any other caller."""
-    if decision.outcome not in {"confirmed", "corrected", "dismissed", "cannot-assess"}:
+    if decision.outcome not in OUTCOME_FOR_NAME:
         raise ValueError("Unknown review outcome")
     if (decision.outcome == "corrected") != (decision.reviewed_result is not None):
         raise ValueError(
             "reviewedResult is required when the outcome is corrected, and only then"
         )
-    if decision.reviewed_result is not None and decision.reviewed_result not in {
-        "meets-criteria",
-        "needs-review",
-        "cannot-assess",
-    }:
+    if (
+        decision.reviewed_result is not None
+        and decision.reviewed_result not in RESULT_FOR_NAME
+    ):
         raise ValueError("Unknown corrected result")
 
     def text(value: str, maximum: int) -> str:

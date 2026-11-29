@@ -11,7 +11,7 @@ from ml.test_evidence import SOURCE
 from sqlalchemy import func, select
 
 from backend.core.config import Settings
-from backend.entities.inferred_knowledge import Settings as AgreementSettings
+from backend.entities.inferred_knowledge import AgreementSettings
 from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
 from backend.frameworks.data_access.assessment_storage import import_prepared
 from backend.frameworks.data_access.database import create_database_providers
@@ -32,9 +32,9 @@ from backend.frameworks.database.models import (
     ReviewAction,
     knowledge_draft_conversations,
 )
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.interface_adapters.drafts import draft_candidates
 from backend.main import create_app
-from backend.providers.fixtures import create_fixture_providers
 from tests.database_seed import ALEX, HARBOR, MAYA, NORTHWIND, seed, sessions_for
 
 FIXTURE = Path(__file__).parent / "fixtures" / "knowledge_pipeline_output.json"

@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from backend.services.narration import (
+from backend.frameworks.narration import (
     MODEL_SHA256,
     ROLE_VOICES,
     VOICES_SHA256,

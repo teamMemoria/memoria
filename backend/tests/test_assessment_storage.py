@@ -18,8 +18,8 @@ from backend.frameworks.database.models import (
     AnalysisRunStatus,
     Audit,
 )
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
-from backend.providers.fixtures import create_fixture_providers
 from backend.schemas.call_review import CallFinding
 from tests.database_seed import (
     ALEX,

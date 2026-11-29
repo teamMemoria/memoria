@@ -50,7 +50,9 @@ from backend.entities.assessments import (
     transcript_version,
 )
 from backend.entities.policies import SOURCE_PREFIX
+from backend.entities.results import ResolutionStatus
 from backend.entities.score_policy import PercentagePolicy
+from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     CATEGORY_FOR_CRITERION,
     CRITERION_FOR_CATEGORY,
@@ -75,7 +77,6 @@ from backend.frameworks.database.models import (
     Speaker,
     Topic,
 )
-from backend.services.clock import utc_now
 from backend.use_cases.assessment_runs import RunOutput, StartOutput
 from backend.use_cases.assessments import AssessmentInputBoundary, AssessmentInteractor
 
@@ -433,7 +434,7 @@ class AnalysisService:
                     ).where(
                         KnowledgeConflict.organization_id
                         == conversation.organization_id,
-                        KnowledgeConflict.lifecycle_status == "open",
+                        KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                         (
                             KnowledgeConflict.draft_id.in_(draft_ids)
                             | KnowledgeConflict.other_draft_id.in_(draft_ids)

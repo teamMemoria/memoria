@@ -10,6 +10,7 @@ from backend.frameworks.data_access.knowledge_health import (
     find_supported_conflicts,
     mark_topic_disputed,
     resolve_knowledge_conflict,
+    settle_topic_dispute,
 )
 from backend.frameworks.database.models import (
     Agent,
@@ -122,19 +123,21 @@ async def test_conflict_counts_only_recent_distinct_calls_and_links_right_entry(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_draft_threshold=11),
+        limits=Settings(knowledge_draft_threshold=11).knowledge_health_limits,
     )
     assert not await find_supported_conflicts(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_recent_call_days=1),
+        limits=Settings(knowledge_recent_call_days=1).knowledge_health_limits,
     )
     assert await find_supported_conflicts(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_conflict_threshold_override=2),
+        limits=Settings(
+            knowledge_conflict_threshold_override=2
+        ).knowledge_health_limits,
     )
     assert not await find_supported_conflicts(
         session, organization_id=org.id + 10000, now=NOW
@@ -156,7 +159,7 @@ async def test_staleness_uses_confirmation_or_approval_and_configurable_window(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_stale_entry_days=59),
+        limits=Settings(knowledge_stale_entry_days=59).knowledge_health_limits,
     ) == [entry]
     entry.last_confirmed_at = NOW - timedelta(days=1)
     await session.flush()
@@ -200,6 +203,20 @@ async def test_dispute_remains_until_all_conflicts_are_resolved(session, health)
     await resolve_knowledge_conflict(session, manager, conflict_id=conflict.id, now=NOW)
     assert topic.disputed
     await resolve_knowledge_conflict(session, manager, conflict_id=another.id, now=NOW)
+    assert not topic.disputed
+
+
+async def test_settling_clears_a_dispute_only_without_open_conflicts(session, health):
+    # Withdrawal resolves conflicts outside resolve_knowledge_conflict and settles
+    # the topic the same way.
+    _org, topic, manager, *_, conflict = health
+    await mark_topic_disputed(session, manager, topic_id=topic.id)
+    await settle_topic_dispute(session, topic)
+    assert topic.disputed
+    conflict.lifecycle_status = "resolved"
+    conflict.resolved_at = NOW
+    await session.flush()
+    await settle_topic_dispute(session, topic)
     assert not topic.disputed
 
 

@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from backend.entities.knowledge_health import HealthLimits, conflict_threshold
+
 
 class Settings(BaseSettings):
     """Application settings, read from the environment and the backend .env file."""
@@ -51,9 +53,17 @@ class Settings(BaseSettings):
 
     @property
     def knowledge_conflict_threshold(self) -> int:
-        if self.knowledge_conflict_threshold_override is not None:
-            return self.knowledge_conflict_threshold_override
-        return (self.knowledge_draft_threshold + 1) // 2
+        return conflict_threshold(
+            self.knowledge_draft_threshold, self.knowledge_conflict_threshold_override
+        )
+
+    @property
+    def knowledge_health_limits(self) -> HealthLimits:
+        return HealthLimits(
+            recent_call_days=self.knowledge_recent_call_days,
+            stale_entry_days=self.knowledge_stale_entry_days,
+            conflict_threshold=self.knowledge_conflict_threshold,
+        )
 
     model_config = SettingsConfigDict(
         env_file=".env",

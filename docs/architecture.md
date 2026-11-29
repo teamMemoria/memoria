@@ -1,8 +1,12 @@
-# Memoria architecture — #130
+# Memoria architecture
 
-This is a behavior-preserving refactor. The screens, HTTP contracts, assessment
-calculations, evidence rules and human decision gates retain their existing
-behavior. It does not generate new assessments or approve real knowledge.
+This page describes the backend's layers as they are on `main`. It started with the
+#130 refactor. Since then, call scoring (#172 to #176) and Layer 2 drafts (#169,
+#173) have landed, and the pilot can approve consensus drafts automatically.
+
+Scoring runs only in the local and public-demo pilot (`LAYER2_TEMPLATE_PILOT` with
+`MEMORIA_PUBLIC_DEMO` or development mode). A real deployment has no analysis adapter
+configured yet, so starting an analysis there fails with `UnconfiguredAnalysisAdapter`.
 
 ## Template assessment and Layer 2 integration
 
@@ -51,33 +55,40 @@ backend/src/backend/
 ├── errors.py                # dependency-free shared application errors
 ├── entities/
 │   ├── identity.py           # ownership and permissions
-│   ├── results.py            # shared stored vocabulary and display mappings
-│   ├── reviews.py            # review permission rule
+│   ├── results.py            # stored vocabulary, API names and their lookups
 │   ├── knowledge.py          # decision input, version and reference gates
+│   ├── knowledge_health.py   # recent support, staleness and dispute rules
 │   ├── knowledge_import.py   # pipeline input/output and validation
+│   ├── inferred_knowledge.py # Layer 2: group claims, decide candidates
+│   ├── guidelines.py, policies.py  # authored guidance and verification sources
+│   ├── progress.py           # progress periods, date ranges and result counts
 │   ├── assessments.py        # assessment input/output, evidence and retry rules
-│   └── scoring.py            # arithmetic and evidence validation
+│   ├── scoring.py, score_policy.py  # arithmetic and evidence validation
+│   └── fulfilment.py, refund_amount.py, extension.py, draft_matches.py
 ├── use_cases/
 │   ├── record_review_decision.py  # input, result, repository, interactor
 │   ├── knowledge.py          # decision/import Interactors + interfaces
+│   ├── inferred_knowledge.py # InferCandidates
 │   ├── assessments.py        # AssessmentInteractor + Input Boundary
 │   └── assessment_runs.py    # run commands/status, input and data-access boundaries
 ├── interface_adapters/
 │   ├── ports.py              # existing read/HTTP-facing interfaces
 │   ├── records.py            # loaded-record shapes, independent of ORM
 │   ├── controllers/assessments.py  # schema parsing → pure validation
-│   └── presenters/           # assessments, reviews, knowledge responses
+│   ├── presenters/           # assessments, reviews, knowledge, progress responses
+│   ├── scorer.py and *_checks.py, policy_*.py  # the pilot scorer and its checks
+│   └── drafts.py, draft_examples.py  # the pilot's draft generator
 ├── frameworks/
 │   ├── http/                 # request validation, authorization, delegation
-│   ├── data_access/          # scoped SQL, locks, transactions, run lifecycle
-│   └── database/
-│       ├── session.py        # one engine/session factory per application
-│       └── models/           # SQLAlchemy mapping
+│   ├── data_access/          # scoped SQL, locks, transactions, run lifecycle, clock
+│   ├── database/
+│   │   ├── session.py        # one engine/session factory per application or script
+│   │   └── models/           # SQLAlchemy mapping
+│   ├── fixtures/             # in-memory providers for running without PostgreSQL
+│   └── narration.py          # cached narration clips on disk
 ├── main.py                   # composition and resource lifetime
-├── schemas/                  # unchanged public API contracts
-├── data/                     # existing import/seed/CLI edges
-└── api/, models/, providers/, services/, db/
-                              # supported old imports and remaining edge helpers
+├── schemas/                  # public API contracts
+└── data/                     # import/seed/CLI edges
 
 ml/
 ├── entities.py               # stable assessment vocabulary
@@ -141,14 +152,16 @@ flowchart LR
 - Existing focused review-queue, evidence and small form components remain
   components. React interaction is a valid View/Controller responsibility;
   extraction was limited to actual mixed responsibilities.
-- `core/config.py`, `core/database.py`, `services/clock.py`, narration and CLI
-  utilities are execution edges despite their legacy paths. Business layers
-  cannot import them. Renaming every leaf is not necessary for the diagram.
-- Analysis and knowledge extraction remain optional injected capabilities.
-  This branch does not import #122's scoring engine or #129's generator, change
-  any rule/prompt versions, or fill missing evidence.
-- Import guards cover business layers, ML helpers and presenters. They are not a
-  claim that every possible dynamic import or future dependency is proven safe.
+- `core/config.py`, `core/database.py` and the CLI utilities in `data/` are
+  execution edges. Business layers cannot import them. The old `api`, `models`,
+  `services`, `providers` and `db` packages are retired, and an architecture test
+  keeps them from coming back.
+- Analysis and knowledge extraction remain optional injected capabilities. The
+  scorer and the draft generator are built by `scoring_setup.pilot_services` and
+  passed in by `create_app()`, and only when the pilot is enabled.
+- Import guards cover `entities/`, `use_cases/`, ML helpers and presenters. They do
+  not cover the scorer modules in `interface_adapters/` yet, and they are not a claim
+  that every possible dynamic import or future dependency is proven safe.
 
 ## Preserved behavior
 
