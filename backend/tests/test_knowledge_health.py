@@ -122,19 +122,21 @@ async def test_conflict_counts_only_recent_distinct_calls_and_links_right_entry(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_draft_threshold=11),
+        limits=Settings(knowledge_draft_threshold=11).knowledge_health_limits,
     )
     assert not await find_supported_conflicts(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_recent_call_days=1),
+        limits=Settings(knowledge_recent_call_days=1).knowledge_health_limits,
     )
     assert await find_supported_conflicts(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_conflict_threshold_override=2),
+        limits=Settings(
+            knowledge_conflict_threshold_override=2
+        ).knowledge_health_limits,
     )
     assert not await find_supported_conflicts(
         session, organization_id=org.id + 10000, now=NOW
@@ -156,7 +158,7 @@ async def test_staleness_uses_confirmation_or_approval_and_configurable_window(
         session,
         organization_id=org.id,
         now=NOW,
-        settings=Settings(knowledge_stale_entry_days=59),
+        limits=Settings(knowledge_stale_entry_days=59).knowledge_health_limits,
     ) == [entry]
     entry.last_confirmed_at = NOW - timedelta(days=1)
     await session.flush()

@@ -25,6 +25,9 @@ class HealthLimits:
             raise ValueError("knowledge health limits must be at least 1")
 
 
+DEFAULT_LIMITS = HealthLimits()
+
+
 def conflict_threshold(draft_threshold: int, override: int | None = None) -> int:
     """Half the calls a draft needs, rounded up, unless set explicitly."""
     if override is not None:
