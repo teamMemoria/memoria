@@ -1,3 +1,5 @@
+"""SQL queries counting an agent's finding results over time."""
+
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -10,13 +12,14 @@ from backend.entities.progress import (
     ProgressPeriod,
     ResultCounts,
 )
-from backend.frameworks.database.models.audit import (
+from backend.frameworks.database.models import (
     Audit,
+    Conversation,
     Finding,
     FindingCategory,
     FindingResult,
+    Topic,
 )
-from backend.frameworks.database.models.conversation import Conversation, Topic
 
 
 @dataclass(frozen=True)

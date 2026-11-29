@@ -3,11 +3,11 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import inspect
 
-from backend.db.performance_trends import (
+from backend.entities.progress import DateWindow, ProgressPeriod
+from backend.frameworks.data_access.performance_trends import (
     compare_agent_performance_windows,
     get_agent_performance_trends,
 )
-from backend.entities.progress import DateWindow, ProgressPeriod
 from backend.frameworks.database.models.audit import (
     Audit,
     Finding,
@@ -262,7 +262,9 @@ async def weekly_data(session, default_evaluation_version):
 async def test_weekly_category_averages_combine_topics_and_fill_empty_weeks(
     session, weekly_data
 ):
-    from backend.db.performance_trends import get_agent_weekly_category_scores
+    from backend.frameworks.data_access.performance_trends import (
+        get_agent_weekly_category_scores,
+    )
 
     org, agent = weekly_data
     points = await get_agent_weekly_category_scores(
@@ -289,7 +291,9 @@ async def test_weekly_category_averages_combine_topics_and_fill_empty_weeks(
 async def test_overall_trend_weights_assessed_findings_and_excludes_cannot_assess(
     session, weekly_data
 ):
-    from backend.db.performance_trends import get_agent_overall_trend
+    from backend.frameworks.data_access.performance_trends import (
+        get_agent_overall_trend,
+    )
 
     org, agent = weekly_data
     points = await get_agent_overall_trend(
@@ -309,7 +313,9 @@ async def test_overall_trend_weights_assessed_findings_and_excludes_cannot_asses
 
 
 async def test_partial_weeks_and_organization_scope(session, weekly_data):
-    from backend.db.performance_trends import get_agent_overall_trend
+    from backend.frameworks.data_access.performance_trends import (
+        get_agent_overall_trend,
+    )
 
     org, agent = weekly_data
     points = await get_agent_overall_trend(
@@ -332,7 +338,9 @@ async def test_partial_weeks_and_organization_scope(session, weekly_data):
 
 
 async def test_empty_agent_and_naive_window(session):
-    from backend.db.performance_trends import get_agent_overall_trend
+    from backend.frameworks.data_access.performance_trends import (
+        get_agent_overall_trend,
+    )
 
     points = await get_agent_overall_trend(
         session,
@@ -353,7 +361,9 @@ async def test_empty_agent_and_naive_window(session):
 async def test_weekly_scores_keep_utc_buckets_in_non_utc_sessions(session, weekly_data):
     from sqlalchemy import text
 
-    from backend.db.performance_trends import get_agent_overall_trend
+    from backend.frameworks.data_access.performance_trends import (
+        get_agent_overall_trend,
+    )
 
     org, agent = weekly_data
     await session.execute(text("SET LOCAL TIME ZONE 'America/Toronto'"))

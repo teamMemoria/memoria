@@ -1,6 +1,6 @@
 """An agent's results over time, for the agent themself or a Manager.
 
-Counts come from ``backend.db.performance_trends`` and are grouped into UTC
+Counts come from ``backend.frameworks.data_access.performance_trends`` and are grouped into UTC
 calendar periods by the conversation's ``synthetic_started_at``. Conversations
 without that time are left out. Agents only see the agent record linked to
 their own membership; Managers see any agent in their own organization.
@@ -12,7 +12,6 @@ from datetime import UTC, date, datetime
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.db.performance_trends import get_agent_performance_trends
 from backend.entities.identity import Permission
 from backend.entities.progress import DateRange, ProgressPeriod, periods_in
 from backend.frameworks.data_access.database import (
@@ -22,6 +21,9 @@ from backend.frameworks.data_access.database import (
     current_user_for,
     load_membership,
     unavailable_on_database_error,
+)
+from backend.frameworks.data_access.performance_trends import (
+    get_agent_performance_trends,
 )
 from backend.frameworks.data_access.reviews import agent_identities
 from backend.frameworks.database.models import Conversation, UserRole
