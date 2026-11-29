@@ -8,14 +8,16 @@ Railway runs the API and PostgreSQL. Netlify builds and serves the frontend. The
 2. Use the repository root `/` as the build context and select `/backend/Dockerfile` as the Dockerfile path. You can also set `RAILWAY_DOCKERFILE_PATH=/backend/Dockerfile`. The image needs both `backend/` and `ml/`.
 3. Enable the `vector` extension on the hosted PostgreSQL database. Set `DATABASE_URL` as a Railway secret using the `postgresql+psycopg://` driver.
 4. Generate a public HTTPS domain. Set the Railway health check to `/health` and check `/ready` separately for database connectivity.
+5. Set the Railway **Pre-deploy Command** (Settings → Deploy) to `uv run alembic upgrade head`.
 
-The image installs locked dependencies, applies Alembic migrations, and starts Uvicorn on Railway's `PORT`. Keep one replica while the startup script runs migrations. Move migrations to a one-time deployment step before scaling to multiple replicas.
+The image installs locked dependencies and starts Uvicorn on Railway's `PORT`. It never runs migrations: the pre-deploy command runs them once per deploy, in the same image, before the new release starts, and a failed migration stops the deploy. Alembic connects with `MIGRATION_DATABASE_URL` when it is set and falls back to `DATABASE_URL`, so migrations can run as an admin user while the API connects as a user that can only read and write data. Locally, the Compose `setup` service runs the migrations.
 
 | Variable | Value for the hosted demo |
 | --- | --- |
 | `MEMORIA_APP_ENV` | `production` |
 | `MEMORIA_PUBLIC_DEMO` | `true` |
 | `MEMORIA_CORS_ORIGINS` | The exact Netlify origin, such as `https://memoria-ftl.netlify.app` |
+| `MIGRATION_DATABASE_URL` | Optional. An admin `postgresql+psycopg://` URL used only by the pre-deploy migrations |
 
 Use comma-separated origins if more than one frontend has access. Include the scheme and optional port, without a path.
 
@@ -37,7 +39,7 @@ Set the build variables in Netlify and rebuild whenever they change. The fronten
 
 ## Verify and recover
 
-1. Check the deployed commit and Railway logs for successful migrations and API startup. Confirm that `/health` and `/ready` both return HTTP 200.
+1. Check the deployed commit, the pre-deploy log for successful migrations, and the deploy log for API startup. Confirm that `/health` and `/ready` both return HTTP 200.
 2. Open the Netlify site as an Agent and a Manager. Check conversation access, assessment evidence, and the Knowledge Base. Use disposable demo records for write checks.
 3. Check CORS preflights from the exact Netlify origin for GET requests with `X-Dev-User` and JSON writes with `Content-Type` and `X-Dev-User`. Verify that an unlisted origin gets no allow-origin header.
 4. If a release needs to be rolled back, redeploy the last working application release after confirming it supports the deployed database schema. Coordinate any database recovery separately.

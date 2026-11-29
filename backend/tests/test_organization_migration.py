@@ -24,6 +24,7 @@ def alembic_env() -> dict[str, str]:
     return {
         **os.environ,
         "DATABASE_URL": ALEMBIC_URL,
+        "MIGRATION_DATABASE_URL": ALEMBIC_URL,
         "PYTHONPATH": str(SOURCE_DIR),
     }
 

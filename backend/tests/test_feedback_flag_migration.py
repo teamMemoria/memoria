@@ -15,11 +15,13 @@ def test_existing_review_is_backfilled_and_migration_round_trips():
     url = make_url(TEST_DATABASE_URL).set(drivername="postgresql")
     name = url.database + "_flag_migration"
     direct_url = url.set(database=name).render_as_string(hide_password=False)
+    database_url = url.set(
+        drivername="postgresql+psycopg", database=name
+    ).render_as_string(hide_password=False)
     env = {
         **os.environ,
-        "DATABASE_URL": url.set(
-            drivername="postgresql+psycopg", database=name
-        ).render_as_string(hide_password=False),
+        "DATABASE_URL": database_url,
+        "MIGRATION_DATABASE_URL": database_url,
     }
 
     def migrate(command, revision):

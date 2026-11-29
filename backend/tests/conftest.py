@@ -67,6 +67,8 @@ def _recreate_test_database() -> None:
         env={
             **os.environ,
             "DATABASE_URL": TEST_DATABASE_URL,
+            # Keeps an admin URL in the environment or .env away from the tests.
+            "MIGRATION_DATABASE_URL": TEST_DATABASE_URL,
             "PYTHONPATH": str(SOURCE_DIR),
         },
         check=True,
