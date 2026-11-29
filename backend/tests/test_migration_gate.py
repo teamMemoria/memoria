@@ -25,15 +25,11 @@ def test_gate_rejects_empty_and_multiple_real_migration_heads(tmp_path, count):
             require_single_head(config)
 
 
-@pytest.mark.parametrize("migration_exit", [0, 7])
-def test_startup_only_launches_app_after_successful_migration(tmp_path, migration_exit):
-    # Intercept the executable boundary to prove a migration failure never
-    # starts a server, and the host's PORT reaches the successful start command.
+def test_startup_starts_the_app_without_migrating(tmp_path):
+    # Intercept the executable boundary: start.sh must only start the server,
+    # with the host's PORT. Migrations run as the admin user in a separate step.
     binary = tmp_path / "uv"
-    binary.write_text(
-        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$START_LOG"\n'
-        f'if [ "$2" = "alembic" ]; then exit {migration_exit}; fi\n'
-    )
+    binary.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$START_LOG"\n')
     binary.chmod(0o755)
     log = tmp_path / "commands"
     result = subprocess.run(
@@ -47,13 +43,10 @@ def test_startup_only_launches_app_after_successful_migration(tmp_path, migratio
         check=False,
         capture_output=True,
     )
-    commands = log.read_text().splitlines()
-    assert commands[0] == "run alembic upgrade head"
-    assert result.returncode == migration_exit
-    if migration_exit:
-        assert len(commands) == 1
-    else:
-        assert commands[1] == "run uvicorn backend.main:app --host 0.0.0.0 --port 8123"
+    assert result.returncode == 0
+    assert log.read_text().splitlines() == [
+        "run uvicorn backend.main:app --host 0.0.0.0 --port 8123"
+    ]
 
 
 def test_broken_migration_exits_nonzero_for_ci(tmp_path):
