@@ -1,35 +1,18 @@
-"""Map #169's candidate groups to the existing pending draft contract."""
+"""Turn observed ABCD answers into consensus drafts with transcript citations."""
 
+from collections import defaultdict
 from itertools import combinations
 
 from ml.versions import digest
 
-from backend.entities.draft_matches import (
-    account_lookup,
-    faq_search,
-    promo_exchange,
-)
-from backend.entities.guidelines import GUIDELINES, PROMO_AGE
+from backend.data.masking import mask_text
+from backend.data.value_claims import statement_claims, subject
+from backend.entities.draft_matches import promo_exchange
 from backend.entities.inferred_knowledge import AgreementSettings, Claim, learn
-from backend.entities.policies import (
-    EXTENSION_ANSWER,
-    EXTENSION_KEY,
-    FAQ_ANSWER,
-    FAQ_KEY,
-    GOLD_EXTENSION_ANSWER,
-    GOLD_EXTENSION_KEY,
-    PROMO_PREFIX,
-    VERIFIED_PROMO_KEY,
-)
-from backend.interface_adapters.draft_examples import event, examples
+from backend.entities.knowledge_import import CONSENSUS_PREFIX, PROMO_PREFIX
 
-EXTENSION_REQUEST = (
-    r"\b(?:(?:(?:can|could|may) i|wondering if i (?:can|could)) (?:get|have|request)"
-    r"|i (?:want|need|would like)(?: to request)?)"
-    r" (?:an? )?extension (?:on|for|to|of) (?:my|the) (?:premium )?subscription\b"
-    r"|\b(?:(?:can|could|would) you (?:please )?|i (?:want|need|would like) to )"
-    r"extend (?:my|the) (?:premium )?subscription\b"
-)
+PROMO_TOPIC = "Standard promo code expiry"
+UNCLASSIFIED = "Support"
 
 
 def _passage(conversation, turn):
@@ -37,96 +20,157 @@ def _passage(conversation, turn):
         "source_key": f"ABCD:{conversation['id']}",
         "source_version": conversation["transcript_version"],
         "turn_id": f"ABCD:{conversation['id']}#t{turn['turn_id']}",
-        "speaker": "system_action" if turn["speaker"] == "action" else turn["speaker"],
+        "speaker": turn["speaker"],
         "span": [0, len(turn["text"])],
         "quote": turn["text"],
     }
 
 
-def _pending_draft(organization, key):
-    return {
-        "draft_id": key,
-        "kind": "knowledge_draft",
-        "status": "draft",
-        "trusted": False,
-        "audit_eligible": False,
-        "company_id": organization,
-    }
+def _exchanges(conversations, questions):
+    assigned = {}
+    by_id = {str(c["id"]): c for c in conversations}
+    for spec in questions:
+        for occurrence in spec["occurrences"]:
+            cid = str(occurrence["abcd_id"])
+            call = by_id.get(cid)
+            if not call or occurrence["source_version"] != call["transcript_version"]:
+                continue
+            events = {t["turn_id"]: t for t in call["events"]}
+            cited = [
+                events[n]
+                for n, speaker, quote in occurrence["observations"]
+                if n in events
+                and (speaker, quote) == (events[n]["speaker"], events[n]["text"])
+            ]
+            question = next((t for t in cited if t["speaker"] == "customer"), None)
+            if question:
+                for answer in cited:
+                    if (
+                        answer["speaker"] == "agent"
+                        and answer["turn_id"] > question["turn_id"]
+                    ):
+                        assigned[cid, answer["turn_id"]] = (spec["category"], question)
+    for cid, call in sorted(by_id.items()):
+        if promo := promo_exchange(call["events"]):
+            question, answer, days = promo
+            yield (
+                Claim(
+                    cid,
+                    (PROMO_TOPIC, (), "days"),
+                    str(days),
+                    subject(PROMO_TOPIC),
+                    f"Standard promo codes typically last {days} days.",
+                ),
+                call,
+                question,
+                answer,
+            )
+            continue
+        question = None
+        for answer in call["events"]:
+            if answer["speaker"] == "customer":
+                question = answer
+            if answer["speaker"] != "agent" or question is None:
+                continue
+            category, prompt = assigned.get(
+                (cid, answer["turn_id"]), (UNCLASSIFIED, question)
+            )
+            for claim in statement_claims(cid, category, answer["text"]):
+                # Keep the question context with statements such as "seven days."
+                yield (
+                    Claim(
+                        cid,
+                        claim.scope,
+                        claim.value,
+                        claim.subject | subject(prompt["text"]),
+                        claim.quote,
+                    ),
+                    call,
+                    prompt,
+                    answer,
+                )
 
 
 def draft_candidates(
     organization, conversations, settings: AgreementSettings, questions=()
 ):
-    exchanges = {}
-    claims = []
-    for conversation in conversations:
-        match = promo_exchange(conversation["events"])
-        if match is None:
-            continue
-        question, answer, days = match
-        identifier = conversation["id"]
-        exchanges[identifier] = (days, conversation, question, answer)
-        claims.append(
-            Claim(
-                identifier,
-                ("pricing", (), "days"),
-                str(days),
-                frozenset({"standard", "promo", "code", "expiry"}),
-            )
+    evidence = defaultdict(list)
+    for claim, call, question, answer in _exchanges(conversations, questions):
+        evidence[claim.scope, claim.value, claim.subject].append(
+            (claim, call, question, answer)
         )
-
     drafts, conflicts = [], []
+    claims = [row[0] for rows in evidence.values() for row in rows]
     for topic in learn(claims, settings):
-        outcome = topic.decide(settings)
-        if outcome == "undecided":
+        state = topic.decide(settings)
+        if state == "undecided":
             continue
-        # Even a minority alternate value needs visibility before approval.
+        category, levels, unit = topic.scope
+        promo = category == PROMO_TOPIC
+        candidates = []
         votes = topic.votes()
-        for value, support in votes:
-            key = PROMO_PREFIX + value
-            verified = key == VERIFIED_PROMO_KEY
-            evidence = [
-                (conv, question, answer)
-                for days, conv, question, answer in exchanges.values()
-                if str(days) == value and conv["id"] in topic.values_by_call
-            ]
-            drafts.append(
+        variants = defaultdict(list)
+        for value, words in topic.members:
+            for claim, call, question, answer in evidence[topic.scope, value, words]:
+                # Calls with contradictory values do not support either draft.
+                if topic.values_by_call[claim.call_id] == {value}:
+                    variants[value].append((call, question, answer, claim.quote))
+        topic_name = category
+        if category == UNCLASSIFIED:
+            topic_name = min(
+                mask_text(prompt["text"], {})
+                for rows in variants.values()
+                for _, prompt, _, _ in rows
+            )
+        for rank, (value, support) in enumerate(votes):
+            if (
+                not promo
+                and support < settings.conflict_calls
+                and (state == "conflict" or rank > 0)
+            ):
+                continue
+            snippets = variants[value]
+            question = min(
+                mask_text(prompt["text"], {}) for _, prompt, _, _ in snippets
+            )
+            group_key = digest([category, levels, unit, sorted(topic.words), value])
+            key = PROMO_PREFIX + value if promo else CONSENSUS_PREFIX + group_key[7:]
+            draft = {
+                "draft_id": key,
+                "kind": "knowledge_draft",
+                "status": "draft",
+                "trusted": False,
+                "audit_eligible": False,
+                "company_id": organization,
+                "topic": topic_name,
+                "question": "How long are standard promo codes valid?"
+                if promo
+                else question,
+                "answer": min(row[3] for row in snippets),
+            }
+            for role, index in [("question", 1), ("answer", 2)]:
+                passages = {
+                    (row[0]["id"], row[index]["turn_id"]): _passage(row[0], row[index])
+                    for row in snippets
+                }
+                draft[role + "_passages"] = [passages[k] for k in sorted(passages)]
+            # Preserve the demo's existing automatic publication scope.
+            if promo and state == "candidate" and rank == 0:
+                draft["agreement"] = (support, len(topic.values_by_call))
+            candidates.append(draft)
+        drafts.extend(candidates)
+        for left, right in combinations(candidates, 2):
+            a, b = sorted((left["draft_id"], right["draft_id"]))
+            conflicts.append(
                 {
-                    **_pending_draft(organization, key),
-                    "topic": "Standard promo code expiry",
-                    "question": "How long are standard promo codes valid?",
-                    "answer": GUIDELINES[PROMO_AGE].answer
-                    if verified
-                    else f"Standard promo codes expire after {value} days.",
-                    **(
-                        {"agreement": (support, len(topic.values_by_call))}
-                        if outcome == "candidate" and value == votes[0][0]
-                        else {}
-                    ),
-                    "question_passages": [_passage(c, q) for c, q, _ in evidence],
-                    "answer_passages": [_passage(c, a) for c, _, a in evidence],
+                    "conflict_id": CONSENSUS_PREFIX + digest([a, b])[7:],
+                    "kind": "value",
+                    "status": "possible_conflict",
+                    "explanation": "Calls give different answers to this question.",
+                    "a": {"type": "draft", "draft_id": a},
+                    "b": {"type": "draft", "draft_id": b},
                 }
             )
-    for left, right in combinations(drafts, 2):
-        draft_ids = sorted((left["draft_id"], right["draft_id"]))
-        conflicts.append(
-            {
-                "conflict_id": "-".join(draft_ids),
-                "kind": "value",
-                "status": "possible_conflict",
-                "explanation": "Calls give different expiry periods for standard promo codes.",
-                "a": {"type": "draft", "draft_id": left["draft_id"]},
-                "b": {"type": "draft", "draft_id": right["draft_id"]},
-            }
-        )
-    faq = _faq_draft(organization, conversations, settings)
-    if faq is not None:
-        drafts.append(faq)
-    drafts.extend(_extension_drafts(organization, conversations, settings))
-    drafts.extend(_scoped_drafts(organization, conversations))
-    drafts.extend(
-        _recurring_questions(organization, conversations, questions, settings)
-    )
     return {
         "schema": "knowledge-pipeline/1",
         "status": "ok",
@@ -135,132 +179,3 @@ def draft_candidates(
         "drafts": drafts,
         "conflicts": {"possible_conflicts": conflicts},
     }
-
-
-def _recurring_questions(organization, conversations, questions, settings):
-    """Stage observed answers; their frequency cannot establish a Layer 1 policy."""
-    by_id = {str(c["id"]): c for c in conversations}
-    for candidate in questions:
-        pairs = {}
-        for occurrence in candidate["occurrences"]:
-            cid = str(occurrence["abcd_id"])
-            conversation = by_id.get(cid)
-            if (
-                not conversation
-                or occurrence["source_version"] != conversation["transcript_version"]
-            ):
-                continue
-            events = {t["turn_id"]: t for t in conversation["events"]}
-            selected = []
-            for turn_id, speaker, quote in occurrence["observations"]:
-                turn = events.get(turn_id)
-                if turn and speaker == turn["speaker"] and quote == turn["text"]:
-                    selected.append(turn)
-            customer = [t for t in selected if t["speaker"] == "customer"]
-            if not customer:
-                continue
-            question_turn = customer[0]["turn_id"]
-            answers = [
-                t
-                for t in selected
-                if t["speaker"] == "agent" and t["turn_id"] > question_turn
-            ]
-            if answers:
-                pairs[cid] = (conversation, customer, answers)
-        if len(pairs) < max(2, settings.min_calls):
-            continue
-        question = candidate["question"]
-        key = digest(
-            [candidate["category"], " ".join(question.casefold().rstrip(" ?").split())]
-        )
-        yield {
-            **_pending_draft(
-                organization, f"layer2-question-{key.removeprefix('sha256:')}"
-            ),
-            "topic": candidate["category"],
-            "question": question,
-            "answer": "Pending source verification. Review the observed replies and attach the applicable published answer.",
-            "question_passages": [
-                _passage(c, t) for c, turns, _ in pairs.values() for t in turns
-            ],
-            "answer_passages": [
-                _passage(c, t) for c, _, turns in pairs.values() for t in turns
-            ],
-        }
-
-
-def _faq_draft(organization, conversations, settings):
-    evidence = {}
-    for conversation in conversations:
-        if match := faq_search(conversation["events"]):
-            evidence[conversation["id"]] = [
-                _passage(conversation, turn) for turn in match[:2]
-            ]
-    claims = [
-        Claim(identifier, ("product", (), "procedure"), "search", frozenset({"faq"}))
-        for identifier in evidence
-    ]
-    if not any(
-        topic.decide(settings) == "candidate" for topic in learn(claims, settings)
-    ):
-        return None
-    return {
-        **_pending_draft(organization, FAQ_KEY),
-        "topic": "Product information and care",
-        "question": "When should an Agent open Search FAQ for a product question?",
-        "answer": FAQ_ANSWER,
-        "answer_passages": [passage for pair in evidence.values() for passage in pair],
-    }
-
-
-def _extension_drafts(organization, conversations, settings):
-    evidence = {}
-    for conversation in conversations:
-        events = conversation["events"]
-        request = event(events, "customer", EXTENSION_REQUEST)
-        if request and (action := account_lookup(events, after=request["turn_id"])):
-            evidence[conversation["id"]] = _passage(conversation, action)
-    claims = [
-        Claim(
-            identifier, ("account", (), "procedure"), "lookup", frozenset({"account"})
-        )
-        for identifier in evidence
-    ]
-    if not any(
-        topic.decide(settings) == "candidate" for topic in learn(claims, settings)
-    ):
-        return []
-    return [
-        {
-            **_pending_draft(organization, key),
-            "topic": "Subscriptions and membership",
-            "question": question,
-            "answer": answer,
-            "answer_passages": list(evidence.values()),
-        }
-        for key, question, answer in (
-            (
-                EXTENSION_KEY,
-                "How should an Agent handle an ineligible subscription extension?",
-                EXTENSION_ANSWER,
-            ),
-            (
-                GOLD_EXTENSION_KEY,
-                "How should an Agent handle an eligible Gold subscription extension?",
-                GOLD_EXTENSION_ANSWER,
-            ),
-        )
-    ]
-
-
-def _scoped_drafts(organization, conversations):
-    for key, (conversation, question, reply) in examples(conversations):
-        guideline = GUIDELINES[key]
-        yield {
-            **_pending_draft(organization, key),
-            "topic": guideline.title,
-            "question": guideline.question,
-            "answer": guideline.answer,
-            "question_passages": [_passage(conversation, question)],
-            "answer_passages": [_passage(conversation, reply)],
-        }

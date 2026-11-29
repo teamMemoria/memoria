@@ -68,7 +68,6 @@ backend/src/backend/
 ├── use_cases/
 │   ├── record_review_decision.py  # input, result, repository, interactor
 │   ├── knowledge.py          # decision/import Interactors + interfaces
-│   ├── inferred_knowledge.py # InferCandidates
 │   ├── assessments.py        # AssessmentInteractor + Input Boundary
 │   └── assessment_runs.py    # run commands/status, input and data-access boundaries
 ├── interface_adapters/

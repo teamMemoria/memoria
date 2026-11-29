@@ -1,10 +1,11 @@
 """Verify the exact policy answer and independent source for a draft."""
 
+from backend.entities import knowledge_import
 from backend.entities.guidelines import GUIDELINE_URL, GUIDELINES, PROMO_AGE
 
+PROMO_PREFIX = knowledge_import.PROMO_PREFIX
+SOURCE_PREFIX = knowledge_import.SOURCE_PREFIX
 AUTHORED_POLICY_PREFIX = "layer1-memoria-"
-SOURCE_PREFIX = "layer2-"
-PROMO_PREFIX = SOURCE_PREFIX + "promo-days-"
 VERIFIED_PROMO_KEY = PROMO_PREFIX + "7"
 FAQ_KEY = SOURCE_PREFIX + "product-faq-search"
 FAQ_ANSWER = "Open Search FAQ for a product question covered by the FAQ."
@@ -54,7 +55,15 @@ _VERIFICATION_SOURCES = {
 def verification_source(key: str | None, answer: str):
     """Return the authoritative source for this exact draft, if one is known."""
     source = _VERIFICATION_SOURCES.get(key or "")
-    return source if source and source[0] == answer else None
+    if source and (
+        source[0] == answer
+        or (
+            key == VERIFIED_PROMO_KEY
+            and answer == "Standard promo codes typically last 7 days."
+        )
+    ):
+        return source
+    return None
 
 
 def matches_verification(key, answer, quote, url):

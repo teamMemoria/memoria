@@ -66,21 +66,28 @@ def subject(sentence: str) -> frozenset[str]:
     )
 
 
+def statement_claims(call_id: str, category: str, text: str, scenario=None):
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        levels = tuple(level for level in LEVELS if level in sentence.lower())
+        masked = mask_text(sentence, scenario or {})
+        for value in values(sentence):
+            yield Claim(
+                call_id,
+                (category, levels, value.split(" ", 1)[1]),
+                value,
+                subject(masked),
+                masked,
+            )
+
+
 def claims(record: dict) -> list[Claim]:
-    """Claims from one call in the ABCD v1.1 format."""
+    """Claims from Agent speech in an ABCD v1.1 record."""
     scenario = record["scenario"]
-    found = []
-    for speaker, text in record["original"]:
-        if speaker != "agent":
-            continue
-        for sentence in re.split(r"(?<=[.!?])\s+", text):
-            levels = tuple(level for level in LEVELS if level in sentence.lower())
-            masked = mask_text(sentence, scenario)
-            for value in values(sentence):
-                scope = (scenario["subflow"], levels, value.split(" ", 1)[1])
-                found.append(
-                    Claim(
-                        str(record["convo_id"]), scope, value, subject(masked), masked
-                    )
-                )
-    return found
+    return [
+        claim
+        for speaker, text in record["original"]
+        if speaker == "agent"
+        for claim in statement_claims(
+            str(record["convo_id"]), scenario["subflow"], text, scenario
+        )
+    ]
