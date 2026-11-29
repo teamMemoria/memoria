@@ -3,10 +3,10 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import inspect
 
-from backend.db.performance_trends import (
-    DateWindow,
-    TrendPeriod,
+from backend.entities.progress import DateWindow, ProgressPeriod
+from backend.frameworks.data_access.performance_trends import (
     compare_agent_performance_windows,
+    get_agent_category_trends,
     get_agent_performance_trends,
 )
 from backend.frameworks.database.models.audit import (
@@ -122,7 +122,7 @@ async def test_trends_group_results_by_week_category_and_topic_in_order(
         session,
         agent_id=agent.id,
         window=DateWindow(utc(2026, 1, 1), utc(2026, 2, 1)),
-        period=TrendPeriod.WEEK,
+        period=ProgressPeriod.WEEK,
     )
 
     assert [point.period_start for point in trends] == [
@@ -260,110 +260,114 @@ async def weekly_data(session, default_evaluation_version):
     return org, agent
 
 
-async def test_weekly_category_averages_combine_topics_and_fill_empty_weeks(
+async def category_trends(session, organization_id, agent_id, start, end, period):
+    points = await get_agent_category_trends(
+        session,
+        organization_id=organization_id,
+        agent_id=agent_id,
+        window=DateWindow(start, end),
+        period=period,
+    )
+    return {(point.period_start, point.category): point.counts for point in points}
+
+
+async def test_category_trends_combine_topics_and_skip_empty_weeks(
     session, weekly_data
 ):
-    from backend.db.performance_trends import get_agent_weekly_category_scores
-
     org, agent = weekly_data
-    points = await get_agent_weekly_category_scores(
+    counts = await category_trends(
         session,
-        organization_id=org.id,
-        agent_id=agent.id,
-        window=DateWindow(utc(2026, 1, 5), utc(2026, 1, 26)),
-    )
-    assert len(points) == 3 * len(FindingCategory)
-    by_key = {(point.week_start, point.category): point for point in points}
-    procedure = by_key[utc(2026, 1, 5), FindingCategory.PROCEDURE]
-    assert procedure.average_score == 0.5
-    assert procedure.counts.assessed == 2
-    unassessable = by_key[utc(2026, 1, 5), FindingCategory.COMPLETENESS]
-    assert unassessable.average_score is None
-    assert unassessable.counts.cannot_assess == 1
-    assert by_key[utc(2026, 1, 19), FindingCategory.PROCEDURE].average_score == 1.0
-    gap = [point for point in points if point.week_start == utc(2026, 1, 12)]
-    assert all(
-        point.average_score is None and point.counts.assessed == 0 for point in gap
-    )
-
-
-async def test_overall_trend_weights_assessed_findings_and_excludes_cannot_assess(
-    session, weekly_data
-):
-    from backend.db.performance_trends import get_agent_overall_trend
-
-    org, agent = weekly_data
-    points = await get_agent_overall_trend(
-        session,
-        organization_id=org.id,
-        agent_id=agent.id,
-        window=DateWindow(utc(2026, 1, 5), utc(2026, 1, 26)),
-    )
-    assert [point.week_start for point in points] == [
+        org.id,
+        agent.id,
         utc(2026, 1, 5),
-        utc(2026, 1, 12),
-        utc(2026, 1, 19),
-    ]
-    assert [point.average_score for point in points] == [2 / 3, None, 1.0]
-    assert points[0].counts.cannot_assess == 1
-    assert all(point.category is None for point in points)
+        utc(2026, 1, 26),
+        ProgressPeriod.WEEK,
+    )
+    procedure = counts[utc(2026, 1, 5), FindingCategory.PROCEDURE]
+    assert procedure.assessed == 2
+    assert procedure.pass_rate == 0.5
+    unassessable = counts[utc(2026, 1, 5), FindingCategory.COMPLETENESS]
+    assert unassessable.pass_rate is None
+    assert unassessable.cannot_assess == 1
+    assert counts[utc(2026, 1, 19), FindingCategory.PROCEDURE].pass_rate == 1.0
+    assert not any(week == utc(2026, 1, 12) for week, _ in counts)
 
 
-async def test_partial_weeks_and_organization_scope(session, weekly_data):
-    from backend.db.performance_trends import get_agent_overall_trend
-
+async def test_category_trends_group_by_month(session, weekly_data):
     org, agent = weekly_data
-    points = await get_agent_overall_trend(
+    counts = await category_trends(
         session,
-        organization_id=org.id,
-        agent_id=agent.id,
-        window=DateWindow(utc(2026, 1, 6), utc(2026, 1, 7)),
+        org.id,
+        agent.id,
+        utc(2026, 1, 1),
+        utc(2026, 2, 1),
+        ProgressPeriod.MONTH,
     )
-    assert len(points) == 1
-    assert points[0].average_score == 0.5
-    scoped = await get_agent_overall_trend(
-        session,
-        organization_id=org.id + 10000,
-        agent_id=agent.id,
-        window=DateWindow(utc(2026, 1, 6), utc(2026, 1, 7)),
-    )
-    assert all(
-        point.average_score is None and point.counts.assessed == 0 for point in scoped
-    )
+    procedure = counts[utc(2026, 1, 1), FindingCategory.PROCEDURE]
+    # The other agent's needs-work finding on 7 January is not counted.
+    assert (procedure.passes, procedure.needs_work) == (2, 2)
 
 
-async def test_empty_agent_and_naive_window(session):
-    from backend.db.performance_trends import get_agent_overall_trend
-
-    points = await get_agent_overall_trend(
-        session,
-        organization_id=1000000,
-        agent_id=1000000,
-        window=DateWindow(utc(2026, 1, 5), utc(2026, 1, 12)),
+async def test_partial_periods_and_organization_scope(session, weekly_data):
+    org, agent = weekly_data
+    counts = await category_trends(
+        session, org.id, agent.id, utc(2026, 1, 6), utc(2026, 1, 7), ProgressPeriod.WEEK
     )
-    assert len(points) == 1 and points[0].average_score is None
+    assert counts[utc(2026, 1, 5), FindingCategory.PROCEDURE].needs_work == 1
+    assert counts[utc(2026, 1, 5), FindingCategory.COMMUNICATION].passes == 1
+    assert len(counts) == 2
+    scoped = await category_trends(
+        session,
+        org.id + 10000,
+        agent.id,
+        utc(2026, 1, 6),
+        utc(2026, 1, 7),
+        ProgressPeriod.WEEK,
+    )
+    assert scoped == {}
+
+
+async def test_category_trends_require_timezone_aware_windows(session):
     with pytest.raises(ValueError, match="timezone-aware"):
-        await get_agent_overall_trend(
+        await category_trends(
             session,
-            organization_id=1000000,
-            agent_id=1000000,
-            window=DateWindow(datetime(2026, 1, 5), datetime(2026, 1, 12)),
+            1000000,
+            1000000,
+            datetime(2026, 1, 5),
+            datetime(2026, 1, 12),
+            ProgressPeriod.WEEK,
         )
 
 
-async def test_weekly_scores_keep_utc_buckets_in_non_utc_sessions(session, weekly_data):
+async def test_category_trends_keep_utc_periods_in_non_utc_sessions(
+    session, weekly_data
+):
     from sqlalchemy import text
-
-    from backend.db.performance_trends import get_agent_overall_trend
 
     org, agent = weekly_data
     await session.execute(text("SET LOCAL TIME ZONE 'America/Toronto'"))
-    points = await get_agent_overall_trend(
+    counts = await category_trends(
         session,
-        organization_id=org.id,
+        org.id,
+        agent.id,
+        utc(2026, 1, 5),
+        utc(2026, 1, 12),
+        ProgressPeriod.WEEK,
+    )
+    assert counts[utc(2026, 1, 5), FindingCategory.PROCEDURE].assessed == 2
+    assert counts[utc(2026, 1, 5), FindingCategory.COMMUNICATION].assessed == 1
+
+
+async def test_topic_trends_keep_utc_periods_in_non_utc_sessions(session, weekly_data):
+    from sqlalchemy import text
+
+    _, agent = weekly_data
+    # 00:00 UTC on Monday 5 January is still Sunday evening in Toronto.
+    await session.execute(text("SET LOCAL TIME ZONE 'America/Toronto'"))
+    trends = await get_agent_performance_trends(
+        session,
         agent_id=agent.id,
         window=DateWindow(utc(2026, 1, 5), utc(2026, 1, 12)),
+        period=ProgressPeriod.WEEK,
     )
-    assert points[0].week_start == utc(2026, 1, 5)
-    assert points[0].counts.assessed == 3
-    assert points[0].average_score == 2 / 3
+    assert {point.period_start for point in trends} == {utc(2026, 1, 5)}

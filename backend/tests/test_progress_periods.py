@@ -1,12 +1,15 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from backend.entities.progress import (
     MAX_PERIODS,
+    NO_RESULTS,
     DateRange,
+    DateWindow,
     Period,
     ProgressPeriod,
+    ResultCounts,
     periods_in,
 )
 
@@ -54,3 +57,31 @@ def test_too_many_periods_are_refused():
     assert len(periods_in(year, ProgressPeriod.DAY)) == 365
     with pytest.raises(ValueError, match=str(MAX_PERIODS)):
         periods_in(DateRange(first, date(2027, 12, 31)), ProgressPeriod.DAY)
+
+
+def test_result_counts_only_score_pass_and_needs_work():
+    counts = ResultCounts(passes=3, needs_work=1, cannot_assess=5)
+    assert counts.assessed == 4
+    assert counts.pass_rate == 0.75
+
+
+def test_result_counts_without_scored_findings_have_no_pass_rate():
+    assert NO_RESULTS.pass_rate is None
+    assert ResultCounts(passes=0, needs_work=0, cannot_assess=2).pass_rate is None
+
+
+def test_result_counts_add_up_each_result():
+    total = ResultCounts(1, 2, 3) + ResultCounts(4, 5, 6)
+    assert total == ResultCounts(passes=5, needs_work=7, cannot_assess=9)
+
+
+def test_a_date_range_covers_whole_utc_days():
+    window = DateRange(date(2026, 1, 5), date(2026, 1, 11)).window()
+    assert window == DateWindow(
+        datetime(2026, 1, 5, tzinfo=UTC), datetime(2026, 1, 12, tzinfo=UTC)
+    )
+
+
+def test_a_one_day_range_is_one_day_long():
+    window = DateRange(date(2026, 1, 5), date(2026, 1, 5)).window()
+    assert window.end - window.start == timedelta(days=1)

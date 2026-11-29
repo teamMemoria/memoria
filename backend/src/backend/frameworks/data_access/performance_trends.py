@@ -1,50 +1,25 @@
+"""SQL queries counting an agent's finding results over time."""
+
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from enum import StrEnum
+from datetime import datetime
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.frameworks.database.models.audit import (
+from backend.entities.progress import (
+    NO_RESULTS,
+    DateWindow,
+    ProgressPeriod,
+    ResultCounts,
+)
+from backend.frameworks.database.models import (
     Audit,
+    Conversation,
     Finding,
     FindingCategory,
     FindingResult,
+    Topic,
 )
-from backend.frameworks.database.models.conversation import Conversation, Topic
-
-
-class TrendPeriod(StrEnum):
-    DAY = "day"
-    WEEK = "week"
-    MONTH = "month"
-
-
-@dataclass(frozen=True)
-class DateWindow:
-    start: datetime
-    end: datetime
-
-    def __post_init__(self) -> None:
-        if self.start >= self.end:
-            raise ValueError("date window start must be before end")
-
-
-@dataclass(frozen=True)
-class ResultCounts:
-    passes: int
-    needs_work: int
-    cannot_assess: int
-
-    @property
-    def assessed(self) -> int:
-        return self.passes + self.needs_work
-
-    @property
-    def pass_rate(self) -> float | None:
-        if self.assessed == 0:
-            return None
-        return self.passes / self.assessed
 
 
 @dataclass(frozen=True)
@@ -103,11 +78,14 @@ async def get_agent_performance_trends(
     *,
     agent_id: int,
     window: DateWindow,
-    period: TrendPeriod = TrendPeriod.WEEK,
+    period: ProgressPeriod = ProgressPeriod.WEEK,
 ) -> list[TrendPoint]:
-    """Return an agent's finding counts grouped chronologically by period and topic."""
+    """Return an agent's finding counts grouped chronologically by period and topic.
+
+    Periods are UTC calendar periods, whatever the database session's time zone.
+    """
     period_start = func.date_trunc(
-        period.value, Conversation.synthetic_started_at
+        period.value, Conversation.synthetic_started_at, "UTC"
     ).label("period_start")
     statement = (
         _base_query(agent_id, window)
@@ -176,14 +154,13 @@ async def compare_agent_performance_windows(
         earlier_counts.keys() | later_counts.keys(),
         key=lambda item: (item[0].value, item[2] or "", item[1] or -1),
     )
-    empty = ResultCounts(passes=0, needs_work=0, cannot_assess=0)
     return [
         WindowComparison(
             category=category,
             topic_id=topic_id,
             topic_name=topic_name,
-            earlier=earlier_counts.get(key, empty),
-            later=later_counts.get(key, empty),
+            earlier=earlier_counts.get(key, NO_RESULTS),
+            later=later_counts.get(key, NO_RESULTS),
         )
         for key in keys
         for category, topic_id, topic_name in [key]
@@ -191,109 +168,51 @@ async def compare_agent_performance_windows(
 
 
 @dataclass(frozen=True)
-class WeeklyScore:
-    week_start: datetime
-    category: FindingCategory | None
+class CategoryCounts:
+    period_start: datetime
+    category: FindingCategory
     counts: ResultCounts
 
-    @property
-    def average_score(self) -> float | None:
-        """PASS=1, NEEDS_WORK=0; cannot-assess findings are not scored."""
-        return self.counts.pass_rate
 
-
-def _weeks(window: DateWindow) -> list[datetime]:
-    if any(value.utcoffset() is None for value in (window.start, window.end)):
-        raise ValueError("weekly score windows require timezone-aware datetimes")
-    start = window.start.astimezone(UTC)
-    week = start.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
-        days=start.weekday()
-    )
-    weeks = []
-    while week < window.end:
-        weeks.append(week)
-        week += timedelta(days=7)
-    return weeks
-
-
-async def _weekly_scores(
+async def get_agent_category_trends(
     session: AsyncSession,
     *,
     organization_id: int,
     agent_id: int,
     window: DateWindow,
-    by_category: bool,
-) -> list[WeeklyScore]:
-    weeks = _weeks(window)
+    period: ProgressPeriod = ProgressPeriod.WEEK,
+) -> list[CategoryCounts]:
+    """An agent's finding counts per UTC period and category, across all topics.
+
+    The window includes start and excludes end, so partial first and last
+    periods only count calls inside it. Only periods and categories with
+    findings are returned; callers decide how to show the gaps.
+    """
+    if any(value.utcoffset() is None for value in (window.start, window.end)):
+        raise ValueError("category trend windows require timezone-aware datetimes")
     # Explicit UTC bucketing makes results independent of the DB session timezone.
-    week = func.date_trunc("week", Conversation.synthetic_started_at, "UTC").label(
-        "week_start"
-    )
-    groups = [week, Finding.category] if by_category else [week]
+    period_start = func.date_trunc(
+        period.value, Conversation.synthetic_started_at, "UTC"
+    ).label("period_start")
     statement = (
         _base_query(agent_id, window)
         .where(Conversation.organization_id == organization_id)
         .add_columns(
-            *groups,
+            period_start,
+            Finding.category,
             _count_result(FindingResult.PASS).label("passes"),
             _count_result(FindingResult.NEEDS_WORK).label("needs_work"),
             _count_result(FindingResult.CANNOT_ASSESS).label("cannot_assess"),
         )
-        .group_by(*groups)
+        .group_by(period_start, Finding.category)
+        .order_by(period_start, Finding.category)
     )
     rows = (await session.execute(statement)).all()
-    counts = {
-        (row.week_start, row.category if by_category else None): _counts_from_row(row)
-        for row in rows
-    }
-    categories = (
-        sorted(FindingCategory, key=lambda item: item.value) if by_category else [None]
-    )
-    empty = ResultCounts(passes=0, needs_work=0, cannot_assess=0)
     return [
-        WeeklyScore(week_start, category, counts.get((week_start, category), empty))
-        for week_start in weeks
-        for category in categories
+        CategoryCounts(
+            period_start=row.period_start,
+            category=row.category,
+            counts=_counts_from_row(row),
+        )
+        for row in rows
     ]
-
-
-async def get_agent_weekly_category_scores(
-    session: AsyncSession,
-    *,
-    organization_id: int,
-    agent_id: int,
-    window: DateWindow,
-) -> list[WeeklyScore]:
-    """One average per UTC week/category across topics, including empty weeks.
-
-    Date ranges are half-open; partial first/last weeks use only in-range calls.
-    Empty and wholly unassessable buckets have an average of None, never zero.
-    """
-    return await _weekly_scores(
-        session,
-        organization_id=organization_id,
-        agent_id=agent_id,
-        window=window,
-        by_category=True,
-    )
-
-
-async def get_agent_overall_trend(
-    session: AsyncSession,
-    *,
-    organization_id: int,
-    agent_id: int,
-    window: DateWindow,
-) -> list[WeeklyScore]:
-    """Weekly overall scores weighted by assessed findings, across categories.
-
-    Count findings directly rather than averaging category or topic percentages,
-    which would give sparse categories disproportionate weight.
-    """
-    return await _weekly_scores(
-        session,
-        organization_id=organization_id,
-        agent_id=agent_id,
-        window=window,
-        by_category=False,
-    )

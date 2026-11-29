@@ -345,7 +345,7 @@ at the current data size; paging and filtering in SQL is the next step when it i
   linked agent record gets empty periods.
 - Both routes need the database; with fixtures they answer `503`, as does a database failure.
 
-Counts come from `get_agent_performance_trends` in `backend/src/backend/db/performance_trends.py`.
+Counts come from `get_agent_category_trends` in `backend/src/backend/frameworks/data_access/performance_trends.py`.
 
 ## Knowledge drafts from the pipeline
 
