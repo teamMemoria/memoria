@@ -1,10 +1,15 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.entities.progress import (
+    NO_RESULTS,
+    DateWindow,
+    ProgressPeriod,
+    ResultCounts,
+)
 from backend.frameworks.database.models.audit import (
     Audit,
     Finding,
@@ -12,39 +17,6 @@ from backend.frameworks.database.models.audit import (
     FindingResult,
 )
 from backend.frameworks.database.models.conversation import Conversation, Topic
-
-
-class TrendPeriod(StrEnum):
-    DAY = "day"
-    WEEK = "week"
-    MONTH = "month"
-
-
-@dataclass(frozen=True)
-class DateWindow:
-    start: datetime
-    end: datetime
-
-    def __post_init__(self) -> None:
-        if self.start >= self.end:
-            raise ValueError("date window start must be before end")
-
-
-@dataclass(frozen=True)
-class ResultCounts:
-    passes: int
-    needs_work: int
-    cannot_assess: int
-
-    @property
-    def assessed(self) -> int:
-        return self.passes + self.needs_work
-
-    @property
-    def pass_rate(self) -> float | None:
-        if self.assessed == 0:
-            return None
-        return self.passes / self.assessed
 
 
 @dataclass(frozen=True)
@@ -103,7 +75,7 @@ async def get_agent_performance_trends(
     *,
     agent_id: int,
     window: DateWindow,
-    period: TrendPeriod = TrendPeriod.WEEK,
+    period: ProgressPeriod = ProgressPeriod.WEEK,
 ) -> list[TrendPoint]:
     """Return an agent's finding counts grouped chronologically by period and topic."""
     period_start = func.date_trunc(
@@ -176,14 +148,13 @@ async def compare_agent_performance_windows(
         earlier_counts.keys() | later_counts.keys(),
         key=lambda item: (item[0].value, item[2] or "", item[1] or -1),
     )
-    empty = ResultCounts(passes=0, needs_work=0, cannot_assess=0)
     return [
         WindowComparison(
             category=category,
             topic_id=topic_id,
             topic_name=topic_name,
-            earlier=earlier_counts.get(key, empty),
-            later=later_counts.get(key, empty),
+            earlier=earlier_counts.get(key, NO_RESULTS),
+            later=later_counts.get(key, NO_RESULTS),
         )
         for key in keys
         for category, topic_id, topic_name in [key]
@@ -249,9 +220,10 @@ async def _weekly_scores(
     categories = (
         sorted(FindingCategory, key=lambda item: item.value) if by_category else [None]
     )
-    empty = ResultCounts(passes=0, needs_work=0, cannot_assess=0)
     return [
-        WeeklyScore(week_start, category, counts.get((week_start, category), empty))
+        WeeklyScore(
+            week_start, category, counts.get((week_start, category), NO_RESULTS)
+        )
         for week_start in weeks
         for category in categories
     ]

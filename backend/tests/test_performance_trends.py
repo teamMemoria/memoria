@@ -4,11 +4,10 @@ import pytest
 from sqlalchemy import inspect
 
 from backend.db.performance_trends import (
-    DateWindow,
-    TrendPeriod,
     compare_agent_performance_windows,
     get_agent_performance_trends,
 )
+from backend.entities.progress import DateWindow, ProgressPeriod
 from backend.frameworks.database.models.audit import (
     Audit,
     Finding,
@@ -122,7 +121,7 @@ async def test_trends_group_results_by_week_category_and_topic_in_order(
         session,
         agent_id=agent.id,
         window=DateWindow(utc(2026, 1, 1), utc(2026, 2, 1)),
-        period=TrendPeriod.WEEK,
+        period=ProgressPeriod.WEEK,
     )
 
     assert [point.period_start for point in trends] == [

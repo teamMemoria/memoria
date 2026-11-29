@@ -7,16 +7,12 @@ their own membership; Managers see any agent in their own organization.
 """
 
 from collections import defaultdict
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.db.performance_trends import (
-    DateWindow,
-    TrendPeriod,
-    get_agent_performance_trends,
-)
+from backend.db.performance_trends import get_agent_performance_trends
 from backend.entities.identity import Permission
 from backend.entities.progress import DateRange, ProgressPeriod, periods_in
 from backend.frameworks.data_access.database import (
@@ -31,10 +27,6 @@ from backend.frameworks.data_access.reviews import agent_identities
 from backend.frameworks.database.models import Conversation, UserRole
 from backend.interface_adapters.presenters.progress import present_progress
 from backend.schemas.progress import AgentProgress
-
-
-def utc_midnight(day: date) -> datetime:
-    return datetime.combine(day, time.min, tzinfo=UTC)
 
 
 def utc_day(value: datetime) -> date:
@@ -56,11 +48,9 @@ async def load_progress(
     if agent_key is not None:
         # date_trunc follows the session time zone; periods are UTC calendar periods.
         await session.execute(text("SET LOCAL TIME ZONE 'UTC'"))
-        window = DateWindow(
-            utc_midnight(dates.first), utc_midnight(dates.last + timedelta(days=1))
-        )
+        window = dates.window()
         points = await get_agent_performance_trends(
-            session, agent_id=agent_key, window=window, period=TrendPeriod(period)
+            session, agent_id=agent_key, window=window, period=period
         )
         # The query splits each period by topic; progress adds the topics together.
         for point in points:
