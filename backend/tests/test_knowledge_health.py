@@ -10,6 +10,7 @@ from backend.frameworks.data_access.knowledge_health import (
     find_supported_conflicts,
     mark_topic_disputed,
     resolve_knowledge_conflict,
+    settle_topic_dispute,
 )
 from backend.frameworks.database.models import (
     Agent,
@@ -202,6 +203,20 @@ async def test_dispute_remains_until_all_conflicts_are_resolved(session, health)
     await resolve_knowledge_conflict(session, manager, conflict_id=conflict.id, now=NOW)
     assert topic.disputed
     await resolve_knowledge_conflict(session, manager, conflict_id=another.id, now=NOW)
+    assert not topic.disputed
+
+
+async def test_settling_clears_a_dispute_only_without_open_conflicts(session, health):
+    # Withdrawal resolves conflicts outside resolve_knowledge_conflict and settles
+    # the topic the same way.
+    _org, topic, manager, *_, conflict = health
+    await mark_topic_disputed(session, manager, topic_id=topic.id)
+    await settle_topic_dispute(session, topic)
+    assert topic.disputed
+    conflict.lifecycle_status = "resolved"
+    conflict.resolved_at = NOW
+    await session.flush()
+    await settle_topic_dispute(session, topic)
     assert not topic.disputed
 
 
