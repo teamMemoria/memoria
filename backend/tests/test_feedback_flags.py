@@ -15,8 +15,8 @@ from backend.frameworks.database.models import (
     Finding,
     FindingResult,
 )
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
-from backend.providers.fixtures import create_fixture_providers
 from tests.database_seed import ALEX, MAYA, SAM, seed, sessions_for
 
 NOW = datetime(2026, 11, 2, 10, 30, tzinfo=UTC)

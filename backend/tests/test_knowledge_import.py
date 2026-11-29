@@ -32,9 +32,9 @@ from backend.frameworks.database.models import (
     ReviewAction,
     knowledge_draft_conversations,
 )
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.interface_adapters.drafts import draft_candidates
 from backend.main import create_app
-from backend.providers.fixtures import create_fixture_providers
 from tests.database_seed import ALEX, HARBOR, MAYA, NORTHWIND, seed, sessions_for
 
 FIXTURE = Path(__file__).parent / "fixtures" / "knowledge_pipeline_output.json"

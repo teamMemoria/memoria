@@ -12,10 +12,10 @@ from backend.frameworks.data_access.database import (
     create_database_providers,
 )
 from backend.frameworks.database.models import OrganizationMembership, User, UserRole
+from backend.frameworks.fixtures.data import KNOWLEDGE
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.interface_adapters.ports import FixtureIdentityProvider, Providers
 from backend.main import create_app
-from backend.providers.fixture_data import KNOWLEDGE
-from backend.providers.fixtures import create_fixture_providers
 from tests.database_seed import (
     ALEX,
     HARBOR,

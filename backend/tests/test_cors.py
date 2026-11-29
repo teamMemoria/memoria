@@ -2,8 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
-from backend.providers.fixtures import create_fixture_providers
 
 FRONTEND = "https://memoria-ftl.netlify.app"
 OTHER = "https://other.example"
