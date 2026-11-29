@@ -26,7 +26,7 @@
     "unclear",
     "general"
   ],
-  "activation": "Draft data only. No API, evaluator, frontend or backend integration is activated.",
+  "activation": "Loaded by the backend scorer in the local and public-demo pilot only (LAYER2_TEMPLATE_PILOT). Not used in a real deployment.",
   "guidance_bindings": {
     "product": [
       "abcd-rule-single-item-query-boots-faq",
