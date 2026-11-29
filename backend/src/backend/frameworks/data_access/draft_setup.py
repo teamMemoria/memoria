@@ -4,14 +4,14 @@ import json
 from functools import partial
 from pathlib import Path
 
-from backend.entities.inferred_knowledge import Settings
+from backend.entities.inferred_knowledge import AgreementSettings
 from backend.entities.policies import SOURCE_PREFIX
 from backend.frameworks.data_access.knowledge_import import KnowledgeImportService
 from backend.interface_adapters.drafts import draft_candidates
 
 
 def pilot_knowledge_import(sessions, settings):
-    limits = Settings(
+    limits = AgreementSettings(
         min_calls=settings.knowledge_draft_threshold,
         conflict_calls=settings.knowledge_conflict_threshold,
     )

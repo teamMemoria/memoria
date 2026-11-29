@@ -20,6 +20,7 @@ from backend.entities.knowledge import (
     KnowledgeInput,
 )
 from backend.entities.policies import matches_verification
+from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.authored_policies import authored_policy_version
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
@@ -147,7 +148,7 @@ class DatabaseKnowledgeReviewProvider:
                 select(KnowledgeConflict)
                 .where(
                     KnowledgeConflict.organization_id == organization_id,
-                    KnowledgeConflict.lifecycle_status == "open",
+                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                     KnowledgeConflict.draft_id.in_(ids)
                     | KnowledgeConflict.other_draft_id.in_(ids),
                 )
@@ -429,7 +430,7 @@ class KnowledgeTransaction:
             select(KnowledgeConflict.id)
             .where(
                 KnowledgeConflict.organization_id == membership.organization_id,
-                KnowledgeConflict.lifecycle_status == "open",
+                KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                 (KnowledgeConflict.draft_id == draft.id)
                 | (KnowledgeConflict.other_draft_id == draft.id),
                 KnowledgeConflict.status.in_(["possible_conflict", "unresolved"]),
@@ -502,9 +503,9 @@ class KnowledgeTransaction:
                 .where(
                     KnowledgeConflict.organization_id == draft.organization_id,
                     KnowledgeConflict.other_entry_id.in_(withdrawn),
-                    KnowledgeConflict.lifecycle_status == "open",
+                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
                 )
-                .values(lifecycle_status="resolved", resolved_at=now)
+                .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
             )
             await session.execute(
                 delete(KnowledgeDraftEntryMatch).where(

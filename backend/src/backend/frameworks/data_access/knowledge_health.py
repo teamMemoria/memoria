@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.config import Settings, get_settings
 from backend.entities.knowledge import require_approver
+from backend.entities.results import ResolutionStatus
 from backend.frameworks.database.models import (
     Conversation,
     DraftStatus,
@@ -83,7 +84,7 @@ async def find_supported_conflicts(
         )
         .where(
             KnowledgeConflict.organization_id == organization_id,
-            KnowledgeConflict.lifecycle_status == "open",
+            KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
             KnowledgeDraft.status == DraftStatus.PENDING,
             KnowledgeEntry.status == EntryStatus.APPROVED,
             KnowledgeDraft.topic_id == KnowledgeEntry.topic_id,
@@ -159,7 +160,7 @@ async def mark_topic_disputed(
         .join(KnowledgeDraft, KnowledgeDraft.id == KnowledgeConflict.draft_id)
         .where(
             KnowledgeConflict.organization_id == membership.organization_id,
-            KnowledgeConflict.lifecycle_status == "open",
+            KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
             KnowledgeDraft.topic_id == topic_id,
         )
         .limit(1)
@@ -198,8 +199,8 @@ async def resolve_knowledge_conflict(
         raise ValueError("Conflict not found in reviewer's organization")
     draft = await session.get(KnowledgeDraft, conflict.draft_id)
     topic = await _review_topic(session, membership, draft.topic_id)
-    if conflict.lifecycle_status == "open":
-        conflict.lifecycle_status = "resolved"
+    if conflict.lifecycle_status == ResolutionStatus.OPEN:
+        conflict.lifecycle_status = ResolutionStatus.RESOLVED
         conflict.resolved_at = now
         conflict.updated_at = now
         await session.flush()
@@ -209,7 +210,7 @@ async def resolve_knowledge_conflict(
         .where(
             KnowledgeConflict.organization_id == membership.organization_id,
             KnowledgeDraft.topic_id == topic.id,
-            KnowledgeConflict.lifecycle_status == "open",
+            KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
         )
         .limit(1)
     )

@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     SessionFactory,
@@ -119,7 +120,7 @@ class DatabaseFeedbackProvider:
                 raise RecordNotFoundError(FINDING_NOT_FOUND)
             if (
                 finding.feedback_flag is not None
-                and finding.feedback_flag.status == "open"
+                and finding.feedback_flag.status == ResolutionStatus.OPEN
             ):
                 return review_request_schema(finding.feedback_flag), False
 
@@ -149,7 +150,7 @@ class DatabaseFeedbackProvider:
                     select(FeedbackFlag)
                     .where(
                         FeedbackFlag.finding_id == finding_key,
-                        FeedbackFlag.status == "open",
+                        FeedbackFlag.status == ResolutionStatus.OPEN,
                     )
                     .options(selectinload(FeedbackFlag.manager_review))
                 )

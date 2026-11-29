@@ -2,7 +2,13 @@
 
 from typing import Protocol
 
-from backend.entities.inferred_knowledge import DEFAULT, Claim, Settings, Topic, learn
+from backend.entities.inferred_knowledge import (
+    DEFAULT,
+    AgreementSettings,
+    Claim,
+    Topic,
+    learn,
+)
 
 
 class ClaimSource(Protocol):
@@ -10,7 +16,7 @@ class ClaimSource(Protocol):
 
 
 class InferCandidates:
-    def __init__(self, source: ClaimSource, settings: Settings = DEFAULT):
+    def __init__(self, source: ClaimSource, settings: AgreementSettings = DEFAULT):
         self.source = source
         self.settings = settings
 

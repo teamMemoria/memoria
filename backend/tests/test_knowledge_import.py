@@ -11,7 +11,7 @@ from ml.test_evidence import SOURCE
 from sqlalchemy import func, select
 
 from backend.core.config import Settings
-from backend.entities.inferred_knowledge import Settings as AgreementSettings
+from backend.entities.inferred_knowledge import AgreementSettings
 from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
 from backend.frameworks.data_access.assessment_storage import import_prepared
 from backend.frameworks.data_access.database import create_database_providers

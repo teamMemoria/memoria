@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from backend.data.demo_profiles import profile_display_name
 from backend.entities.identity import Permission
+from backend.entities.results import OUTCOME_FOR_NAME, RESULT_FOR_NAME
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     OUTCOME_NAMES,
@@ -68,9 +69,6 @@ from backend.use_cases.record_review_decision import (
     require_same_decision,
 )
 
-OUTCOMES = {name: outcome for outcome, name in OUTCOME_NAMES.items()}
-RESULTS = {name: result for result, name in RESULT_NAMES.items()}
-
 
 async def agent_identities(
     session: AsyncSession, organization_id: int
@@ -107,7 +105,7 @@ def reviewed_result_of(decision: ReviewDecisionInput) -> FindingResult | None:
     """The corrected result a Manager chose; only corrected decisions have one."""
     if decision.reviewed_result is None:
         return None
-    return RESULTS[decision.reviewed_result]
+    return RESULT_FOR_NAME[decision.reviewed_result]
 
 
 def reviewer_options():
@@ -306,7 +304,7 @@ class ReviewTransaction:
         review = ManagerReview(
             organization_id=membership.organization_id,
             feedback_flag_id=flag_key,
-            outcome=OUTCOMES[decision.outcome],
+            outcome=OUTCOME_FOR_NAME[decision.outcome],
             reviewed_result=reviewed_result_of(decision),
             reviewer_membership=membership,
             reason=decision.reason,

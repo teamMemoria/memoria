@@ -18,7 +18,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from backend.data.value_claims import LEVELS, claims, values
-from backend.entities.inferred_knowledge import Claim, Settings, Topic
+from backend.entities.inferred_knowledge import AgreementSettings, Claim, Topic
 from backend.use_cases.inferred_knowledge import InferCandidates
 
 BACKEND = Path(__file__).resolve().parents[3]
@@ -88,7 +88,7 @@ def evaluate(dump: dict, guidelines: dict, sizes=(500, 1000, 2000, 4000)) -> str
         "| Calls | Candidates | Conflicts | Checkable candidates | Matches |",
         "|---|---|---|---|---|",
     ]
-    settings = Settings()
+    settings = AgreementSettings()
     for n in [n for n in sizes if n < len(train)] + [len(train)]:
         topics = InferCandidates(
             Calls([c for call in train[:n] for c in call]), settings

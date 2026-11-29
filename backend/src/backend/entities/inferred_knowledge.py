@@ -10,17 +10,19 @@ from math import sqrt
 
 
 @dataclass(frozen=True)
-class Settings:
+class AgreementSettings:
+    """How much the calls must agree. Not the app's Settings in core/config.py."""
+
     agreement: float = 0.7  # share of a topic's calls that must agree for a candidate
     min_calls: int = 10  # calls a topic needs before anything is decided
     conflict_calls: int = 5  # calls each of two answers needs to be a conflict
     similarity: float = 0.3  # how alike two subjects must be to be one topic
 
 
-DEFAULT = Settings()
+DEFAULT = AgreementSettings()
 
 
-def agrees(support: int, total: int, s: Settings = DEFAULT) -> bool:
+def agrees(support: int, total: int, s: AgreementSettings = DEFAULT) -> bool:
     """Enough calls cover the topic, and enough of them give the same value."""
     return total >= s.min_calls and support / total >= s.agreement
 
@@ -55,7 +57,7 @@ class Topic:
         )
         return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
 
-    def decide(self, s: Settings) -> str:
+    def decide(self, s: AgreementSettings) -> str:
         """``candidate``, ``conflict`` (for a manager) or ``undecided``."""
         votes, calls = self.votes(), len(self.values_by_call)
         if not votes:
@@ -77,7 +79,7 @@ def similarity(a: Counter, b: Counter) -> float:
     return dot / norm if norm else 0.0
 
 
-def learn(claims: list[Claim], s: Settings = DEFAULT) -> list[Topic]:
+def learn(claims: list[Claim], s: AgreementSettings = DEFAULT) -> list[Topic]:
     """Group claims into topics.
 
     Claims with the same scope, value and subject are grouped first. Biggest
