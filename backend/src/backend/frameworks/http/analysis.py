@@ -10,7 +10,7 @@ from backend.entities.assessments import (
 )
 from backend.entities.identity import CurrentUser, Permission
 from backend.frameworks.http.auth import require_permission
-from backend.frameworks.http.demo_scorecards import require_saved_calls
+from backend.frameworks.http.dependencies import require_saved_calls
 from backend.interface_adapters.presenters.assessments import iso_timestamp
 from backend.schemas.analysis import AnalysisRunView, AnalysisStatus, StartAnalysis
 from backend.use_cases.assessment_runs import (

@@ -3,16 +3,14 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from starlette.concurrency import run_in_threadpool
 
 from backend.frameworks.http.calls import get_call
 from backend.frameworks.http.conversations import AgentDep
-from backend.frameworks.http.demo_scorecards import DemoScorecardsDep
-from backend.frameworks.http.dependencies import ProvidersDep
+from backend.frameworks.http.dependencies import ProvidersDep, narration_cache
 from backend.frameworks.http.reviews import ReviewerDep, get_team_call
 from backend.frameworks.narration import (
-    DEFAULT_CACHE,
     clip_identity,
     read_clip,
     text_hash,
@@ -65,10 +63,9 @@ async def agent_narration(
     text_sha256: TextDigest,
     user: AgentDep,
     providers: ProvidersDep,
-    scorecards: DemoScorecardsDep,
+    cache: Annotated[Path, Depends(narration_cache)],
 ):
-    call = await get_call(conversation_id, user, providers, scorecards)
-    cache = scorecards.narration_directory if scorecards else DEFAULT_CACHE
+    call = await get_call(conversation_id, user, providers)
     return await narration_response(call, number, voice, text_sha256, cache)
 
 
@@ -80,8 +77,7 @@ async def manager_narration(
     text_sha256: TextDigest,
     user: ReviewerDep,
     providers: ProvidersDep,
-    scorecards: DemoScorecardsDep,
+    cache: Annotated[Path, Depends(narration_cache)],
 ):
-    detail = await get_team_call(conversation_id, user, providers, scorecards)
-    cache = scorecards.narration_directory if scorecards else DEFAULT_CACHE
+    detail = await get_team_call(conversation_id, user, providers)
     return await narration_response(detail.call, number, voice, text_sha256, cache)

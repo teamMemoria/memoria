@@ -1,19 +1,19 @@
 import hashlib
 import json
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
-from backend.frameworks.fixtures.data import CALLS, NORTHWIND
-from backend.frameworks.fixtures.providers import create_fixture_providers
-from backend.frameworks.http import narration
+from backend.frameworks.fixtures.data import NORTHWIND
+from backend.frameworks.fixtures.providers import (
+    create_fixture_providers,
+    load_fixture_data,
+)
 from backend.frameworks.narration import clip_identity, clip_key, read_clip, text_hash
 from backend.main import create_app
-from backend.schemas import CallReview
-from backend.schemas.reviews import FindingReviewDetail
+from backend.schemas.reviews import FindingReviewDetail, TeamConversation
 
 ALEX = "agent-alex-morgan"
 MAYA = "manager-maya-chen"
@@ -32,14 +32,14 @@ def store(directory, identity, content=b"ID3-test-generated-narration"):
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
-    monkeypatch.setattr(narration, "DEFAULT_CACHE", tmp_path)
-    call = CallReview.model_validate(
-        next(c for c in CALLS[NORTHWIND] if c["id"] == "C1042")
-    )
+    monkeypatch.setattr("backend.main.DEFAULT_CACHE", tmp_path)
+    data = load_fixture_data()
+    call = next(c for c in data.calls[NORTHWIND] if c.id == "C1042")
+    row = next(c for c in data.conversations[NORTHWIND] if c.id == call.id)
+    call.source_id = row.source_id = "0"
     turn = next(t for t in call.transcript.turns if t.speaker == "Agent")
     identity = clip_identity(turn.text, turn.speaker, "am_michael")
     content = store(tmp_path, identity)
-    providers = create_fixture_providers()
 
     class Reviews:
         async def get_for_manager(self, org, user, call_id):
@@ -47,13 +47,17 @@ def setup(tmp_path, monkeypatch):
                 return FindingReviewDetail(call=call, can_decide=False)
             return None
 
-    providers = replace(providers, reviews=Reviews())
+        async def list_for_manager(self, org, user, status="all", query=""):
+            assert (org, user, status, query) == (NORTHWIND, MAYA, "all", "")
+            return [TeamConversation.model_validate(dict(row.model_dump(), flag=None))]
+
+    providers = replace(create_fixture_providers(data), reviews=Reviews())
     client = TestClient(
         create_app(providers=providers, settings=Settings(app_env="test"))
     )
     path = f"/conversations/{call.id}/turns/{turn.number}/narration"
     params = {"voice": "am_michael", "text_sha256": text_hash(turn.text)}
-    return client, path, params, content, identity, tmp_path
+    return client, path, params, content, identity, tmp_path, call
 
 
 def test_narration_reuses_agent_and_manager_access(setup):
@@ -70,12 +74,84 @@ def test_narration_reuses_agent_and_manager_access(setup):
 
 
 def test_hosted_demo_reads_narration_from_its_archive_directory(setup):
-    client, path, params, _, identity, directory = setup
+    client, path, params, _, identity, directory, call = setup
     hosted_cache = directory / "narration"
     hosted_cache.mkdir()
     content = store(hosted_cache, identity, b"ID3-test-hosted-narration")
-    client.app.state.demo_scorecards = SimpleNamespace(
-        call=lambda call: call, narration_directory=hosted_cache
+    providers = client.app.state.providers
+    call_id = call.id
+    card = call.model_dump(by_alias=False)
+    card.update(
+        id="archive-id",
+        findings=[],
+        references=[],
+        agent_context=None,
+        review_request=None,
+        decision=None,
+        overall_scoring={
+            "score": 75,
+            "coverage": 100,
+            "profile_id": None,
+            "profile_version": None,
+            "reason": None,
+            "weights": None,
+        },
+        assessment_version={
+            "source_id": "0",
+            "as_of": "2026-11-01",
+            "rules": "test",
+            "scoring_method": "calibrated-simulation-midpoint-v1",
+            "transcript": "test",
+        },
+    )
+    for criterion in card["criteria"]:
+        criterion.update(finding_id=None, reference_id=None)
+    archive = directory / "scorecards.json"
+    archive.write_text(json.dumps([dict(card, source_id=str(i)) for i in range(25)]))
+
+    client = TestClient(
+        create_app(
+            providers=providers,
+            settings=Settings(
+                app_env="test", public_demo=True, demo_scorecard_file=archive
+            ),
+        )
+    )
+    response = client.get(
+        f"/api/manager/conversations/{call_id}", headers={"X-Dev-User": MAYA}
+    )
+    assert response.json()["call"]["id"] == call_id
+    assert response.json()["call"]["assessmentSource"] == "simulation"
+    assert response.json()["canDecide"] is False
+    rows = client.get(
+        "/api/manager/conversations?status=processing&q=missing",
+        headers={"X-Dev-User": MAYA},
+    ).json()
+    assert [(row["id"], row["simulationScore"]) for row in rows] == [(call_id, 75)]
+    rows = client.get("/api/agent/conversations", headers={"X-Dev-User": ALEX}).json()
+    assert [(row["id"], row["simulationScore"]) for row in rows] == [(call_id, 75)]
+    profiles = client.get("/api/demo/profiles").json()
+    assert {
+        p["id"]: p["conversationCount"] for p in profiles if p["role"] == "agent"
+    } == {ALEX: 25}
+    assert all(
+        p["conversationCount"] is None for p in profiles if p["role"] == "manager"
+    )
+    assert client.app.state.providers.knowledge is providers.knowledge
+    assert (
+        client.get(
+            f"/api/agent/conversations/{call_id}",
+            headers={"X-Dev-User": "agent-sam-rivera"},
+        ).status_code
+        == 404
+    )
+    assert (
+        client.put(
+            f"/api/agent/conversations/{call_id}/context",
+            json={"text": "note"},
+            headers={"X-Dev-User": ALEX},
+        ).status_code
+        == 405
     )
     for role, user in [("agent", ALEX), ("manager", MAYA)]:
         result = client.get(
@@ -103,7 +179,7 @@ def test_other_agents_and_organizations_cannot_read_audio(setup, user):
 
 
 def test_stale_text_wrong_role_missing_and_corrupt_clips_fail_closed(setup):
-    client, path, params, _, identity, directory = setup
+    client, path, params, _, identity, directory, _ = setup
 
     def get(p):
         return client.get("/api/agent" + path, params=p, headers={"X-Dev-User": ALEX})
