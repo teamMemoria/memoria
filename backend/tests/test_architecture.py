@@ -30,6 +30,33 @@ def test_business_dependencies_point_inward():
             assert not violations(path.read_text(), module), path
 
 
+# Old package names. Their modules now live in the layers they belong to, and the
+# names must not come back as a second home for new code.
+RETIRED_PACKAGES = ("api", "models", "services", "providers", "db")
+
+
+def test_retired_packages_stay_deleted():
+    # Checks for source files, not the folder: an old checkout can keep an
+    # untracked __pycache__ folder behind after a pull.
+    for name in RETIRED_PACKAGES:
+        assert not list((BACKEND / name).rglob("*.py")), f"backend/{name} was retired"
+
+
+def test_nothing_imports_a_retired_package():
+    retired = tuple(f"backend.{name}" for name in RETIRED_PACKAGES)
+    sources = [
+        *BACKEND.rglob("*.py"),
+        *(ROOT / "backend/tests").rglob("*.py"),
+        *(ROOT / "ml").rglob("*.py"),
+    ]
+    for path in sources:
+        assert not [
+            name
+            for name in imports(path)
+            if name in retired or name.startswith(tuple(r + "." for r in retired))
+        ], path
+
+
 @pytest.mark.parametrize(
     "source",
     [

@@ -68,7 +68,7 @@ def can_read_agent_record(
 
 
 # Fixed identities for local development and tests, until a login system exists.
-# They match the people in backend/providers/fixture_data.py.
+# They match the people in backend/frameworks/fixtures/data.py.
 DEV_IDENTITIES = {
     identity.user_id: identity
     for identity in [

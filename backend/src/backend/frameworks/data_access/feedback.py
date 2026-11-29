@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     SessionFactory,
     agent_context_schema,
@@ -29,7 +30,6 @@ from backend.frameworks.data_access.database import (
 from backend.frameworks.database.models import AgentContext as AgentContextRecord
 from backend.frameworks.database.models import Conversation, FeedbackFlag
 from backend.interface_adapters.ports import RecordNotFoundError
-from backend.services.clock import utc_now
 
 CONVERSATION_NOT_FOUND = "Conversation not found"
 FINDING_NOT_FOUND = "Finding not found"

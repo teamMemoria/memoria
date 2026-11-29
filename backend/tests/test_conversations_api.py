@@ -6,9 +6,9 @@ from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
 from backend.errors import ProviderUnavailableError
+from backend.frameworks.fixtures.data import CONVERSATIONS, NORTHWIND
+from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
-from backend.providers.fixture_data import CONVERSATIONS, NORTHWIND
-from backend.providers.fixtures import create_fixture_providers
 from backend.schemas import Conversation
 
 URL = "/api/agent/conversations"

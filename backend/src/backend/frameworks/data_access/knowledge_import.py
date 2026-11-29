@@ -49,6 +49,7 @@ from backend.entities.knowledge_import import (
     check_output,
 )
 from backend.entities.policies import verification_source
+from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     SessionFactory,
     load_membership,
@@ -70,7 +71,6 @@ from backend.frameworks.database.models import (
     Topic,
 )
 from backend.interface_adapters.ports import RecordNotFoundError
-from backend.services.clock import utc_now
 from backend.use_cases.knowledge import KnowledgeImportInteractor
 
 # PostgreSQL lock namespace; deliberately outside the business rules.

@@ -24,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.data.demo_profiles import DemoProfiles, load_profiles, profile_display_name
 from backend.data.import_conversations import placeholder_agent_id
-from backend.db.session import async_session_factory
 from backend.frameworks.database.models import (
     Agent,
     Conversation,
@@ -33,6 +32,7 @@ from backend.frameworks.database.models import (
     User,
     UserRole,
 )
+from backend.frameworks.database.session import script_session
 
 
 @dataclass(frozen=True)
@@ -144,7 +144,7 @@ async def seed_demo_profiles(
 
 async def run(organization_slug: str) -> None:
     profiles = load_profiles()
-    async with async_session_factory() as session, session.begin():
+    async with script_session() as session, session.begin():
         organization_id = await session.scalar(
             select(Organization.id).where(Organization.slug == organization_slug)
         )

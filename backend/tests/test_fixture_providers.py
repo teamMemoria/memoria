@@ -1,10 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.frameworks.fixtures.data import ALEX, HARBOR, NORTHWIND, RILEY, SAM
+from backend.frameworks.fixtures.providers import (
+    create_fixture_providers,
+    load_fixture_data,
+)
 from backend.frameworks.http.dependencies import get_providers
 from backend.main import create_app
-from backend.providers.fixture_data import ALEX, HARBOR, NORTHWIND, RILEY, SAM
-from backend.providers.fixtures import create_fixture_providers, load_fixture_data
 
 
 @pytest.fixture

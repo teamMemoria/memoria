@@ -254,7 +254,7 @@ assigned to. The frontend's `canReadKnowledge` check still passes.
 }
 ```
 
-The full records are in `backend/src/backend/providers/fixture_data.py`.
+The full records are in `backend/src/backend/frameworks/fixtures/data.py`.
 
 ## Agent context and review requests
 

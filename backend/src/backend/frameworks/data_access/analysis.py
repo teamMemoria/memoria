@@ -51,6 +51,7 @@ from backend.entities.assessments import (
 )
 from backend.entities.policies import SOURCE_PREFIX
 from backend.entities.score_policy import PercentagePolicy
+from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     CATEGORY_FOR_CRITERION,
     CRITERION_FOR_CATEGORY,
@@ -75,7 +76,6 @@ from backend.frameworks.database.models import (
     Speaker,
     Topic,
 )
-from backend.services.clock import utc_now
 from backend.use_cases.assessment_runs import RunOutput, StartOutput
 from backend.use_cases.assessments import AssessmentInputBoundary, AssessmentInteractor
 
