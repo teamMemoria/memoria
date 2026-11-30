@@ -17,7 +17,8 @@ from backend.entities.guidelines import (
     RETURN_SIZE,
     SHIPPING_FEE,
 )
-from backend.interface_adapters.call_checks import ordered_turns
+from backend.interface_adapters.abcd.call_checks import ordered_turns
+from backend.interface_adapters.abcd.fulfilment_checks import fulfilment_request
 from backend.interface_adapters.draft_examples import (
     CART_REQUEST,
     PROMO_REQUEST,
@@ -25,7 +26,6 @@ from backend.interface_adapters.draft_examples import (
     WRONG_SIZE,
     event,
 )
-from backend.interface_adapters.fulfilment_checks import fulfilment_request
 
 
 def _finding(reason, *turns):

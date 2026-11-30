@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from backend.interface_adapters.call_checks import event, ordered_turns
+from backend.interface_adapters.abcd.call_checks import event, ordered_turns
 
 EXTENSION_QUESTIONS = {
     "procedure.information": "Was the account pulled up and the membership tier recorded?",

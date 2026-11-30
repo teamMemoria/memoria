@@ -5,7 +5,7 @@ import re
 from ml.wording import quotation_context
 
 from backend.entities.fulfilment import REQUESTS, direct_text, matches_request
-from backend.interface_adapters.call_checks import ACKNOWLEDGE, _closure, event
+from backend.interface_adapters.abcd.call_checks import ACKNOWLEDGE, _closure, event
 
 RESPONSES = {
     "shipping": (

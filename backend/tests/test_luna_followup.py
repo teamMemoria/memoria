@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from ml.metrics.followup_task import binding, make_task, proposals
 
-from backend.interface_adapters.followup_checks import verified_followup
+from backend.interface_adapters.abcd.followup_checks import verified_followup
 from tests.scoring_fixtures import events, scoring_request, scoring_service
 
 RULE = "communication-style.acknowledgement"

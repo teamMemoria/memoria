@@ -8,8 +8,8 @@ from backend.entities.guidelines import (
     SHIPPING_FEE,
 )
 from backend.entities.policies import matches_verification
+from backend.interface_adapters.abcd.guideline_checks import shipping_fee
 from backend.interface_adapters.controllers.assessments import validate_payload
-from backend.interface_adapters.guideline_checks import shipping_fee
 from tests.scoring_fixtures import (
     approved_guideline,
     events,
