@@ -28,7 +28,8 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.entities.inferred_knowledge import AgreementSettings, agrees
+from backend.entities.inferred_knowledge import AgreementSettings
+from backend.entities.knowledge import automatically_approves
 from backend.entities.knowledge_import import (
     CONFLICT_STATUSES,
     CONSENSUS_PREFIX,
@@ -48,7 +49,7 @@ from backend.entities.knowledge_import import (
     _text,
     check_output,
 )
-from backend.entities.policies import verification_source
+from backend.entities.policies import pinned_draft_reference
 from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
@@ -56,7 +57,10 @@ from backend.frameworks.data_access.database import (
     load_membership,
     unavailable_on_database_error,
 )
-from backend.frameworks.data_access.knowledge_approval import approve_draft
+from backend.frameworks.data_access.knowledge_approval import (
+    approve_draft,
+    open_conflict,
+)
 from backend.frameworks.database.models import (
     Conversation,
     DraftStatus,
@@ -178,47 +182,37 @@ class KnowledgeImportService:
     async def _auto_approve(self, session, membership, stored, drafts):
         for item in drafts:
             draft = stored.get(item["draft_id"])
-            if (
-                "agreement" not in item
-                or draft is None
-                or draft.status is not DraftStatus.PENDING
-                or draft.duplicate_of_id
-            ):
+            if "agreement" not in item or draft is None:
                 continue
             support, total = item["agreement"]
-            if not agrees(support, total, self.auto_approval):
-                continue
-            if await session.scalar(
-                select(KnowledgeConflict.id)
-                .where(
-                    KnowledgeConflict.organization_id == draft.organization_id,
-                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-                    KnowledgeConflict.status.in_(CONFLICT_STATUSES),
-                    (KnowledgeConflict.draft_id == draft.id)
-                    | (KnowledgeConflict.other_draft_id == draft.id),
-                )
-                .limit(1)
-            ):
-                continue
-            if await session.scalar(
-                select(KnowledgeDraft.id)
-                .where(KnowledgeDraft.id == draft.id, MANAGER_CHANGED_DRAFT)
-                .limit(1)
-            ):
-                continue
             await session.refresh(draft, ["topic"])
-            if draft.topic.disputed:
+            conflict, manager_changed = (
+                await session.execute(
+                    select(open_conflict(draft), MANAGER_CHANGED_DRAFT).where(
+                        KnowledgeDraft.id == draft.id
+                    )
+                )
+            ).one()
+            if not automatically_approves(
+                (support, total),
+                self.auto_approval,
+                pending=draft.status is DraftStatus.PENDING,
+                duplicate=draft.duplicate_of_id is not None,
+                has_conflict=conflict,
+                manager_changed=manager_changed,
+                disputed=draft.topic.disputed,
+            ):
                 continue
-            source = verification_source(draft.source_key, draft.answer_text)
+            source = pinned_draft_reference(
+                draft.source_key,
+                draft.answer_text,
+                draft.edited_question,
+                draft.verification_reference,
+            )
             if source is not None:
-                _, quote, url = source
-                draft.verification_reference = {
-                    "title": "ABCD guidelines",
-                    "url": url,
-                    "quote": quote if isinstance(quote, str) else "\n".join(quote),
-                }
-            entry = await approve_draft(session, draft, membership)
-            entry.approved_review.verified_reference_url = source and source[2]
+                draft.verification_reference = source
+            entry = await approve_draft(session, draft, membership, automatic=True)
+            entry.approved_review.verified_reference_url = source and source["url"]
             entry.approved_review.note = (
                 f"Automatically approved: {support}/{total} calls agreed."
             )

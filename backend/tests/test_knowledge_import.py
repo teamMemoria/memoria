@@ -509,7 +509,23 @@ async def test_pilot_auto_approves_facts_most_calls_agree_on(
         any(draft.answer_text in row["paragraphs"] for row in visible.json())
         == approved
     )
+    for review in reviews:
+        if review.action is ReviewAction.APPROVED:
+            assert review.reviewer_membership_id is None
+            assert review.initiated_by_membership_id is not None
+        else:
+            assert review.reviewer_membership_id is not None
+            assert review.initiated_by_membership_id is None
     if approved:
+        assert any(
+            row["approvedBy"] == "System" and draft.answer_text in row["paragraphs"]
+            for row in visible.json()
+        )
+        assert any(
+            row["decision"]["managerName"] == "System"
+            for row in rows
+            if row["id"] == str(draft.id)
+        )
         calls = len(values)
         assert f"Automatically approved: {calls}/{calls}" in reviews[0].note
         source = draft.verification_reference

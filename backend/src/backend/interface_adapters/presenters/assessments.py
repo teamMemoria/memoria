@@ -266,7 +266,7 @@ def knowledge_entry_schema(
         approved_at=iso_date(review.reviewed_at),
         approved_by=profile_display_name(approver.external_id, approver.display_name)
         if approver
-        else None,
+        else "System",
         effective_at=None,
         last_confirmed_at=iso_date(entry.last_confirmed_at),
         owner=None,

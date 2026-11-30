@@ -83,3 +83,42 @@ def matches_verification(key, answer, quote, url):
             url == expected_url and tuple(actual_quote.splitlines()) == expected_quote
         )
     return url == expected_url and actual_quote == expected_quote
+
+
+def usable_reference(key, answer, reference=None, *, allow_legacy=False):
+    """Resolve the source matching this answer and citation."""
+    if reference is not None:
+        if matches_verification(
+            key, answer, reference.get("quote") or "", reference.get("url")
+        ):
+            return reference
+        # Older independently recorded references stored a title and URL only.
+        if (
+            allow_legacy
+            and key not in _VERIFICATION_SOURCES
+            and "quote" not in reference
+        ):
+            return reference
+        return None
+    source = verification_source(key, answer)
+    if source is None:
+        return None
+    _, quote, url = source
+    return {
+        "title": "ABCD publisher guideline",
+        "url": url,
+        "quote": "\n".join(quote) if isinstance(quote, tuple) else quote,
+    }
+
+
+def pinned_draft_reference(
+    key: str | None,
+    answer: str,
+    edited_question: str | None,
+    reference: dict[str, str] | None = None,
+    *,
+    allow_legacy: bool = False,
+) -> dict[str, str] | None:
+    if edited_question is not None:
+        return None
+    return usable_reference(key, answer, reference, allow_legacy=allow_legacy)
