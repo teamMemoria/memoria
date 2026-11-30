@@ -48,3 +48,30 @@ def combine_findings(findings: Sequence[Finding]) -> Finding:
         f"The applicable guideline checks disagree. {reasons}",
         citations,
     )
+
+
+def recorded_action(
+    request: dict, response: dict, record: dict | None, outcome: str, reason: str
+) -> Finding | None:
+    """A promised action counts only when a matching action record follows the request.
+
+    ``record`` is the action the recognizer matched, or ``None``. Without it, or
+    if it comes before the request, this rule has nothing to say about the call.
+    """
+    if record is None or record["turn_id"] <= request["turn_id"]:
+        return None
+    turns = sorted([request, response, record], key=lambda turn: turn["turn_id"])
+    return outcome, reason, turns
+
+
+def policy_claim(
+    reason: str, turns: list, reference: Any | None, missing_reference: str
+) -> Finding:
+    """A policy claim is supported only with an approved reference to cite.
+
+    Without one the claim is unresolved, whatever the transcript says: the
+    agent may be right, but nothing approved shows it.
+    """
+    if reference is None:
+        return CheckOutcome.UNRESOLVED, missing_reference, turns
+    return CheckOutcome.SUPPORTED, reason, [*turns, reference]
