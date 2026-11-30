@@ -397,10 +397,10 @@ async def test_import_route_runs_the_pipeline(session, data):
     assert agent.status_code == 403
 
 
-async def add_promo_calls(session, data, values):
+async def add_promo_calls(session, data, values, first=90000):
     """One stored call per value, each giving that many days for promo codes."""
     conversations = []
-    for index, days in enumerate(values, 90000):
+    for index, days in enumerate(values, first):
         evidence = prepare_dataset(
             {
                 "train": [
@@ -591,6 +591,37 @@ async def test_rejecting_one_side_of_a_conflict_unblocks_the_other(session, data
         body["version"] = (await entry_for(client, kept))["version"]
         approved = await client.post(approve, headers=APPROVER, json=body)
         assert approved.status_code == 200, approved.text
+
+
+async def test_a_rejected_draft_gets_no_new_conflicts(session, data):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    await add_promo_calls(session, data, [7] * 6 + [30] * 4)
+    async with pilot_client(session, settings) as client:
+        imports = "/api/manager/knowledge/imports"
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+        dropped = await draft_by_key(session, PROMO_PREFIX + "30")
+        rejected = await client.post(
+            f"/api/manager/knowledge/drafts/{dropped.id}/reject",
+            headers=APPROVER,
+            json={
+                "version": (await entry_for(client, dropped))["version"],
+                "reason": "Standard promo codes last 7 days.",
+            },
+        )
+        assert rejected.status_code == 200, rejected.text
+        # A third answer shows up, which would pair with every other draft.
+        await add_promo_calls(session, data, [14], first=90100)
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+    open_conflicts = select(KnowledgeConflict).where(
+        KnowledgeConflict.lifecycle_status == "open"
+    )
+    pairs = {
+        frozenset((c.draft_id, c.other_draft_id))
+        for c in await session.scalars(open_conflicts)
+    }
+    kept = await draft_by_key(session, VERIFIED_PROMO_KEY)
+    new = await draft_by_key(session, PROMO_PREFIX + "14")
+    assert pairs == {frozenset((kept.id, new.id))}
 
 
 async def test_import_route_reports_refused_and_missing_pipelines(session, data):
