@@ -4,23 +4,6 @@ import re
 from itertools import pairwise
 
 
-def account_lookup(events, *, after):
-    return next(
-        (
-            event
-            for event in events
-            if event["speaker"] == "action"
-            and event["turn_id"] > after
-            and re.fullmatch(
-                r"Account has been pulled up for .+\.",
-                event["text"].strip(),
-                re.IGNORECASE,
-            )
-        ),
-        None,
-    )
-
-
 def faq_search(events):
     """Recognize only recorded Search FAQ followed by an apparel topic action."""
     for opened, topic in pairwise(events):

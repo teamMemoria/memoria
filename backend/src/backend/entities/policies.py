@@ -1,11 +1,20 @@
 """Verify the exact policy answer and independent source for a draft."""
 
+import re
+
+from backend.entities import knowledge_import
 from backend.entities.guidelines import GUIDELINE_URL, GUIDELINES, PROMO_AGE
 
+PROMO_PREFIX = knowledge_import.PROMO_PREFIX
+SOURCE_PREFIX = knowledge_import.SOURCE_PREFIX
 AUTHORED_POLICY_PREFIX = "layer1-memoria-"
-SOURCE_PREFIX = "layer2-"
-PROMO_PREFIX = SOURCE_PREFIX + "promo-days-"
+# Duration from the independent typical-promo guideline.
 VERIFIED_PROMO_KEY = PROMO_PREFIX + "7"
+TYPICAL_PROMO_DURATION = re.compile(
+    r"standard promo codes (?:typically|usually|normally) "
+    r"(?:last|expire after|are valid for) ([1-9][0-9]{0,2}) days\.?",
+    re.IGNORECASE,
+)
 FAQ_KEY = SOURCE_PREFIX + "product-faq-search"
 FAQ_ANSWER = "Open Search FAQ for a product question covered by the FAQ."
 FAQ_QUOTE = "When you realize that the customer is asking something that can be found in the FAQ, click the [Search FAQ] button"
@@ -54,7 +63,13 @@ _VERIFICATION_SOURCES = {
 def verification_source(key: str | None, answer: str):
     """Return the authoritative source for this exact draft, if one is known."""
     source = _VERIFICATION_SOURCES.get(key or "")
-    return source if source and source[0] == answer else None
+    if source is None or source[0] == answer:
+        return source
+    if key == VERIFIED_PROMO_KEY:
+        duration = TYPICAL_PROMO_DURATION.fullmatch(answer.strip())
+        if duration and key == PROMO_PREFIX + duration[1]:
+            return source
+    return None
 
 
 def matches_verification(key, answer, quote, url):

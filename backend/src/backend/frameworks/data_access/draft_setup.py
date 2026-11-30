@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from backend.entities.inferred_knowledge import AgreementSettings
-from backend.entities.policies import SOURCE_PREFIX
+from backend.entities.knowledge_import import CONSENSUS_PREFIX
 from backend.frameworks.data_access.knowledge_import import KnowledgeImportService
 from backend.interface_adapters.drafts import draft_candidates
 
@@ -23,6 +23,6 @@ def pilot_knowledge_import(sessions, settings):
     return KnowledgeImportService(
         sessions,
         generate=partial(draft_candidates, settings=limits, questions=questions),
-        source_prefix=SOURCE_PREFIX,
+        source_prefix=CONSENSUS_PREFIX,
         auto_approval=limits,
     )

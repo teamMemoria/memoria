@@ -31,6 +31,7 @@ from sqlalchemy.orm import selectinload
 from backend.entities.inferred_knowledge import AgreementSettings, agrees
 from backend.entities.knowledge_import import (
     CONFLICT_STATUSES,
+    CONSENSUS_PREFIX,
     IMPORTABLE_STATUSES,
     PASSAGE_SPEAKERS,
     PIPELINE_SCHEMA,
@@ -284,7 +285,13 @@ class KnowledgeImportService:
                 existing_row if existing_row is not None else (None, False)
             )
             if existing is not None and (
-                manager_changed or existing.status is not DraftStatus.PENDING
+                manager_changed
+                or existing.status is not DraftStatus.PENDING
+                or (
+                    self.source_prefix == CONSENSUS_PREFIX
+                    and not draft_id.startswith(CONSENSUS_PREFIX)
+                    and existing.answer_text != draft["answer"]
+                )
             ):
                 # The reviewer's content takes priority over another import.
                 stored[draft_id] = existing

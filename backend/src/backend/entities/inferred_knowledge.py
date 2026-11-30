@@ -1,11 +1,10 @@
 """Group corroborating claims into candidates.
 
-A candidate most calls agree on is approved automatically. A Manager can still
-edit it or withdraw the approval.
+Publication is a separate decision after inference.
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import sqrt
 
 
@@ -49,6 +48,7 @@ class Topic:
     words: Counter
     values_by_call: dict[str, set[str]]
     example: dict[str, str]
+    members: set[tuple[str, frozenset[str]]] = field(default_factory=set)
 
     def votes(self) -> list[tuple[str, int]]:
         """Calls per value, most first. A call that gave several values doesn't vote."""
@@ -104,6 +104,7 @@ def learn(claims: list[Claim], s: AgreementSettings = DEFAULT) -> list[Topic]:
             best = Topic(scope, Counter(), defaultdict(set), {})
             topics.append(best)
         best.words.update(words)
+        best.members.add((value, subject))
         best.example.setdefault(value, examples[scope, value, subject])
         for call in calls:
             best.values_by_call[call].add(value)
@@ -119,6 +120,7 @@ def learn(claims: list[Claim], s: AgreementSettings = DEFAULT) -> list[Topic]:
                     and similarity(a.words, b.words) >= s.similarity
                 ):
                     a.words.update(b.words)
+                    a.members.update(b.members)
                     a.example = {**b.example, **a.example}
                     for call, values in b.values_by_call.items():
                         a.values_by_call[call] |= values
