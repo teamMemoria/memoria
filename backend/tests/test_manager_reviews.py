@@ -1,5 +1,7 @@
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -8,6 +10,7 @@ from sqlalchemy.exc import OperationalError
 
 from backend.core.config import Settings
 from backend.errors import ConflictError
+from backend.frameworks.data_access import reviews as review_data
 from backend.frameworks.data_access.database import create_database_providers
 from backend.frameworks.data_access.reviews import DatabaseReviewProvider
 from backend.frameworks.database.models import (
@@ -19,6 +22,7 @@ from backend.frameworks.database.models import (
     ManagerReviewOutcome,
 )
 from backend.frameworks.fixtures.providers import create_fixture_providers
+from backend.interface_adapters.presenters.reviews import decision_schema
 from backend.main import create_app
 from backend.schemas.reviews import DecisionInput
 from backend.use_cases.record_review_decision import RecordReviewDecision
@@ -204,6 +208,15 @@ async def test_other_organizations_calls_are_not_found(session, data):
     assert (detail.status_code, decision.status_code) == (404, 404)
 
 
+async def test_malformed_conversation_id_is_not_found(session, data):
+    async with client_for(session) as client:
+        response = await client.get(
+            "/api/manager/conversations/invalid", headers=MANAGER
+        )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Conversation not found"}
+
+
 # --- decisions -------------------------------------------------------------------------
 
 
@@ -298,6 +311,23 @@ async def test_a_different_corrected_result_conflicts(session, data):
             path, json={**DECISION, "reviewedResult": "cannot-assess"}, headers=MANAGER
         )
     assert conflict.status_code == 409
+
+
+async def test_compatibility_formatter_uses_the_saved_review(session, data):
+    review = await session.scalar(
+        select(ManagerReview)
+        .join(FeedbackFlag)
+        .where(FeedbackFlag.finding_id == data.reviewed_finding.id)
+        .options(*review_data.reviewer_options())
+    )
+
+    assert decision_schema(review).model_dump(by_alias=True) == {
+        "outcome": "cannot-assess",
+        "reason": "The recording starts after the identity check.",
+        "feedback": "Nothing to change; the evidence is incomplete.",
+        "managerName": "Maya Chen",
+        "decidedAt": "2026-10-13T15:20:00Z",
+    }
 
 
 async def test_the_same_decision_twice_is_one_decision(session, data):
@@ -403,6 +433,41 @@ async def test_agents_cannot_use_the_review_routes(session, data):
     assert [response.status_code for response in responses] == [403, 403, 403]
 
 
+async def test_review_data_is_hidden_if_manager_membership_is_lost(
+    session, data, monkeypatch
+):
+    monkeypatch.setattr(review_data, "load_membership", AsyncMock(return_value=None))
+    async with client_for(session) as client:
+        queue_response = await client.get("/api/manager/conversations", headers=MANAGER)
+        detail_response = await client.get(
+            f"/api/manager/conversations/{data.id(data.assessed)}", headers=MANAGER
+        )
+
+    assert queue_response.status_code == 200
+    assert queue_response.json() == []
+    assert detail_response.status_code == 404
+    assert detail_response.json() == {"detail": "Conversation not found"}
+
+
+@pytest.mark.parametrize("invalid_id", ["conversation", "finding"])
+async def test_decision_with_malformed_id_is_not_found(session, data, invalid_id):
+    conversation_id = (
+        "invalid" if invalid_id == "conversation" else data.id(data.assessed)
+    )
+    finding_id = (
+        "invalid" if invalid_id == "finding" else data.id(data.procedure_finding)
+    )
+    async with client_for(session) as client:
+        response = await client.post(
+            f"/api/manager/conversations/{conversation_id}/findings/{finding_id}/decision",
+            json=DECISION,
+            headers=MANAGER,
+        )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Review request not found"}
+
+
 async def test_a_failed_save_does_not_report_success(session, data):
     class Broken:
         async def __aenter__(self):
@@ -470,9 +535,13 @@ async def test_a_nul_character_in_a_decision_is_rejected(session, data):
     assert response.status_code == 422
 
 
-async def test_concurrent_decisions_record_one_and_answer_the_rest(committed_sessions):
-    import asyncio
-
+@pytest.mark.parametrize(
+    ("second_outcome", "expected_loser"),
+    [("corrected", "same"), ("dismissed", "conflict")],
+)
+async def test_concurrent_decisions_record_only_one(
+    committed_sessions, second_outcome, expected_loser
+):
     async with committed_sessions() as session:
         data = await seed(session)
         session.add(
@@ -484,10 +553,12 @@ async def test_concurrent_decisions_record_one_and_answer_the_rest(committed_ses
             )
         )
         await session.commit()
+
     provider = DatabaseReviewProvider(committed_sessions, now=lambda: NOW)
-    outcomes = ["corrected", "dismissed"] * 4
+    both_loaded = asyncio.Barrier(2)
 
     async def attempt(outcome):
+        proposed = DecisionInput.model_validate(decision_body(outcome)).to_decision()
         try:
             async with provider.decision_repository(
                 NORTHWIND,
@@ -495,17 +566,35 @@ async def test_concurrent_decisions_record_one_and_answer_the_rest(committed_ses
                 data.id(data.assessed),
                 data.id(data.procedure_finding),
             ) as repository:
-                _, created = await RecordReviewDecision().execute(
-                    DecisionInput.model_validate(decision_body(outcome)).to_decision(),
-                    repository,
+                # Both transactions load the undecided request before either saves.
+                await both_loaded.wait()
+                result, created = await RecordReviewDecision().execute(
+                    proposed, repository
                 )
-            return "created" if created else "same"
+            return ("created" if created else "same"), result
         except ConflictError:
-            return "conflict"
+            return "conflict", None
 
-    results = await asyncio.gather(*[attempt(outcome) for outcome in outcomes])
-    assert results.count("created") == 1
-    assert set(results) <= {"created", "same", "conflict"}
+    attempts = await asyncio.wait_for(
+        asyncio.gather(attempt("corrected"), attempt(second_outcome)), timeout=10
+    )
+    results = dict(attempts)
+    assert set(results) == {"created", expected_loser}
+    if expected_loser == "same":
+        assert results["same"] == results["created"]
+
+    async with committed_sessions() as session:
+        reviews = (
+            await session.scalars(
+                select(ManagerReview)
+                .join(FeedbackFlag)
+                .where(FeedbackFlag.finding_id == data.procedure_finding.id)
+            )
+        ).all()
+    [saved] = reviews
+    assert saved.outcome is ManagerReviewOutcome(
+        results["created"].outcome.replace("-", "_")
+    )
 
 
 async def test_agent_can_request_and_manager_can_review_again(session, data):
