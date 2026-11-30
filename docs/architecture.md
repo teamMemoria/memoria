@@ -90,7 +90,7 @@ backend/src/backend/
 ├── schemas/                  # public API contracts
 └── data/                     # import/seed/CLI edges
 
-ml/
+ml/src/ml/
 ├── entities.py               # stable assessment vocabulary
 ├── metric_categories/        # scoring catalogue and category templates
 ├── metrics/                  # template preparation, scoring and Luna reviews

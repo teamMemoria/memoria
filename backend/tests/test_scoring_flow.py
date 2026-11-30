@@ -10,7 +10,10 @@ from backend.entities.policies import _VERIFICATION_SOURCES, PROMO_PREFIX
 from backend.entities.score_policy import overall_for_form, overall_for_profile
 from backend.frameworks.data_access.assessment_storage import import_prepared
 from backend.frameworks.data_access.database import create_database_providers
-from backend.frameworks.data_access.scoring_setup import pilot_services
+from backend.frameworks.data_access.scoring_setup import (
+    load_scoring_catalogue,
+    pilot_services,
+)
 from backend.interface_adapters.abcd.extension import extension_refusal
 from backend.interface_adapters.controllers.assessments import validate_payload
 from backend.main import create_app
@@ -191,7 +194,9 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
     sources = [await add_call(session, data, i, 14) for i in range(200, 210)]
     sessions = sessions_for(session)
     settings = Settings(app_env="test", layer2_template_pilot=True)
-    analysis, knowledge_import = pilot_services(sessions, settings)
+    analysis, knowledge_import = pilot_services(
+        sessions, settings, load_scoring_catalogue()
+    )
     # The fact below would be approved automatically; this test covers the
     # Manager's own verify-and-approve path, so switch that off here.
     knowledge_import.auto_approval = None

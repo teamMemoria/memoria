@@ -2,7 +2,7 @@
 
 import json
 from copy import deepcopy
-from pathlib import Path
+from importlib.resources import files
 
 import pytest
 from ml.metrics.prepare import (
@@ -17,7 +17,7 @@ from ml.metrics.score import score_checks
 
 @pytest.fixture
 def templates():
-    folder = Path(__file__).with_name("metric_categories")
+    folder = files("ml").joinpath("metric_categories")
     common = expand_common(json.loads((folder / "common.json").read_text()))
     index = json.loads((folder / "catalog.json").read_text())
     categories = [
