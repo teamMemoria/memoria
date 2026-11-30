@@ -2,10 +2,15 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.frameworks.data_access.reviews import ReviewTransaction
+from backend.frameworks.database.models import FeedbackFlag, OrganizationMembership
 from backend.schemas.reviews import DecisionInput
 from backend.use_cases.record_review_decision import (
     RecordReviewDecision,
@@ -77,3 +82,23 @@ async def test_neutral_output_and_normalization():
     assert type(output) is ReviewDecisionResult and created
     assert output.reason == "Reason" and output.feedback == "Feedback"
     assert store.writes == [validate_review_decision(value)]
+
+
+async def test_integrity_error_is_reraised_when_no_decision_was_saved():
+    session = Mock(spec=AsyncSession)
+    failure = IntegrityError("INSERT", {}, ValueError("constraint violation"))
+    session.commit.side_effect = failure
+    session.scalar.return_value = None
+    repository = ReviewTransaction(
+        session,
+        FeedbackFlag(id=1),
+        OrganizationMembership(organization_id=1),
+        lambda: datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    decision = ReviewDecisionInput("confirmed", None, "Reason", "Feedback")
+
+    with pytest.raises(IntegrityError) as raised:
+        await repository.save(decision)
+
+    assert raised.value is failure
+    session.rollback.assert_awaited_once()
