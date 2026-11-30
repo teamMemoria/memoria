@@ -431,7 +431,12 @@ async def add_promo_calls(session, data, values, first=90000):
     ("values", "approved", "external", "manager_change"),
     [
         ([7] * 10, True, False, None),
-        ([7] * 7 + [30] * 3, False, False, None),  # 70%, with an unresolved conflict.
+        (
+            [7] * 7 + [30] * 3,
+            True,
+            False,
+            None,
+        ),  # 70%: the 30-day answer isn't drafted.
         ([7] * 6 + [30] * 4, False, False, None),
         ([7] * 9, True, False, None),  # Enough calls for the configured threshold.
         ([30] * 10, True, False, None),  # No publisher policy needed.
@@ -532,8 +537,8 @@ async def test_pilot_auto_approves_facts_most_calls_agree_on(
             for row in rows
             if row["id"] == str(draft.id)
         )
-        calls = len(values)
-        assert f"Automatically approved: {calls}/{calls}" in reviews[0].note
+        support = values.count(7 if 7 in values else 30)
+        assert f"Automatically approved: {support}/{len(values)}" in reviews[0].note
         source = draft.verification_reference
         assert reviews[0].verified_reference_url == (source and source["url"])
         assert any(row["id"] == str(draft.id) for row in rows)
