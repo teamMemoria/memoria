@@ -1,5 +1,5 @@
-from backend.interface_adapters.call_checks import observed_workflow
-from backend.interface_adapters.extension_checks import gold_checks
+from backend.interface_adapters.abcd.call_checks import observed_workflow
+from backend.interface_adapters.abcd.extension_checks import gold_checks
 
 
 def dialogue(*entries):

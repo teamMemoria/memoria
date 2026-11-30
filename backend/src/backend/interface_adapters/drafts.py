@@ -4,11 +4,6 @@ from itertools import combinations
 
 from ml.versions import digest
 
-from backend.entities.draft_matches import (
-    account_lookup,
-    faq_search,
-    promo_exchange,
-)
 from backend.entities.guidelines import GUIDELINES, PROMO_AGE
 from backend.entities.inferred_knowledge import AgreementSettings, Claim, learn
 from backend.entities.policies import (
@@ -20,6 +15,11 @@ from backend.entities.policies import (
     GOLD_EXTENSION_KEY,
     PROMO_PREFIX,
     VERIFIED_PROMO_KEY,
+)
+from backend.interface_adapters.abcd.draft_matches import (
+    account_lookup,
+    faq_search,
+    promo_exchange,
 )
 from backend.interface_adapters.draft_examples import event, examples
 

@@ -17,8 +17,6 @@ from backend.entities.assessments import (
     ReportRejectedError,
     WeightProfile,
 )
-from backend.entities.draft_matches import faq_search, promo_days, promo_exchange
-from backend.entities.extension import extension_refusal
 from backend.entities.fulfilment import OUTCOME, REQUESTS, VALUE, recorded_outcomes
 from backend.entities.policies import (
     EXTENSION_KEY,
@@ -32,8 +30,14 @@ from backend.entities.refund_amount import (
     subscription_refund_claims,
 )
 from backend.entities.score_policy import overall_for_profile
-from backend.interface_adapters.call_checks import QUESTIONS, observed_workflow
-from backend.interface_adapters.extension_checks import (
+from backend.interface_adapters.abcd.call_checks import QUESTIONS, observed_workflow
+from backend.interface_adapters.abcd.draft_matches import (
+    faq_search,
+    promo_days,
+    promo_exchange,
+)
+from backend.interface_adapters.abcd.extension import extension_refusal
+from backend.interface_adapters.abcd.extension_checks import (
     EXTENSION_LIMITS,
     EXTENSION_QUESTIONS,
     GOLD_QUESTIONS,
@@ -41,12 +45,15 @@ from backend.interface_adapters.extension_checks import (
     gold_checks,
     gold_extension,
 )
-from backend.interface_adapters.followup_checks import verified_followup
-from backend.interface_adapters.fulfilment_checks import (
+from backend.interface_adapters.abcd.followup_checks import verified_followup
+from backend.interface_adapters.abcd.fulfilment_checks import (
     fulfilment_request,
     fulfilment_workflow,
 )
-from backend.interface_adapters.guideline_checks import PUBLISHER_CHECKS, SCOPED_CHECKS
+from backend.interface_adapters.abcd.guideline_checks import (
+    PUBLISHER_CHECKS,
+    SCOPED_CHECKS,
+)
 from backend.interface_adapters.policy_evidence import eligible_reference
 
 EXPIRY_QUESTIONS = {

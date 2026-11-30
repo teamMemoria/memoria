@@ -5,7 +5,7 @@ import re
 from ml.wording import quotation_context
 
 from backend.entities.fulfilment import REQUESTS, direct_text, matches_request
-from backend.interface_adapters.call_checks import ACKNOWLEDGE, _closure, event
+from backend.interface_adapters.abcd.call_checks import ACKNOWLEDGE, closure, event
 
 RESPONSES = {
     "shipping": (
@@ -84,7 +84,7 @@ def fulfilment_workflow(events):
             "The Agent acknowledged the issue in the exchange.",
             [request, acknowledgement],
         )
-    if (closing := _closure(events, response)) and not any(
+    if (closing := closure(events, response)) and not any(
         e["speaker"] == "customer"
         and request["turn_id"] < e["turn_id"] < closing[0]["turn_id"]
         and (
