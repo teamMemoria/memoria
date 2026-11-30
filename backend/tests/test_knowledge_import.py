@@ -629,6 +629,29 @@ async def test_a_rejected_draft_gets_no_new_conflicts(session, data):
     assert pairs == {frozenset((kept.id, new.id))}
 
 
+async def test_a_fact_stuck_behind_a_minority_conflict_is_approved_on_reimport(
+    session, data
+):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    conversations = await add_promo_calls(session, data, [7] * 7 + [30] * 3)
+    # What the generator used to store: both answers, with a conflict between them.
+    split = AgreementSettings(agreement=0.8, min_calls=2, conflict_calls=1)
+    old = draft_candidates(NORTHWIND, conversations, split)
+    await service_for(session).import_output(NORTHWIND, old)
+    assert await session.scalar(select(func.count(KnowledgeConflict.id))) == 1
+
+    async with pilot_client(session, settings) as client:
+        imported = await client.post("/api/manager/knowledge/imports", headers=APPROVER)
+        assert imported.status_code == 200, imported.text
+    session.expunge_all()
+    assert await session.scalar(select(func.count(KnowledgeConflict.id))) == 0
+    agreed = await draft_by_key(session, VERIFIED_PROMO_KEY)
+    assert agreed.status is DraftStatus.APPROVED
+    # Drafts are never deleted by an import, so the old one waits for a Manager.
+    minority = await draft_by_key(session, PROMO_PREFIX + "30")
+    assert minority.status is DraftStatus.PENDING
+
+
 async def test_import_route_reports_refused_and_missing_pipelines(session, data):
     output = pipeline_output(data)
     output["status"] = "error"
