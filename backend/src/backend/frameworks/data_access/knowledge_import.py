@@ -48,6 +48,7 @@ from backend.entities.knowledge_import import (
     _text,
     check_output,
 )
+from backend.entities.policies import pinned_draft_reference
 from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
@@ -74,9 +75,6 @@ from backend.frameworks.database.models import (
     Topic,
 )
 from backend.interface_adapters.ports import RecordNotFoundError
-from backend.interface_adapters.presenters.knowledge_review import (
-    pinned_draft_reference,
-)
 from backend.use_cases.knowledge import KnowledgeImportInteractor
 
 # PostgreSQL lock namespace; deliberately outside the business rules.
@@ -204,7 +202,12 @@ class KnowledgeImportService:
                 disputed=draft.topic.disputed,
             ):
                 continue
-            source = pinned_draft_reference(draft)
+            source = pinned_draft_reference(
+                draft.source_key,
+                draft.answer_text,
+                draft.edited_question,
+                draft.verification_reference,
+            )
             if source is not None:
                 draft.verification_reference = source
             entry = await approve_draft(session, draft, membership, automatic=True)

@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from typing import Protocol, TypeVar
 
 from backend.entities.knowledge import (
+    DraftContent,
     DraftDecisionState,
     KnowledgeInput,
     require_pending,
@@ -24,6 +25,14 @@ class KnowledgeDataAccess(Protocol[T]):
     async def withdraw(self) -> T: ...
 
 
+class KnowledgeEditDataAccess(Protocol):
+    def version_state(self) -> tuple[bool, str]: ...
+    def content(self) -> tuple[DraftContent, str, str | None]: ...
+    async def save_edit(
+        self, content: DraftContent, changes_guidance: bool, version: str
+    ) -> None: ...
+
+
 class KnowledgeInteractor:
     async def execute(
         self, decision: KnowledgeInput, repository: KnowledgeDataAccess[T]
@@ -33,7 +42,9 @@ class KnowledgeInteractor:
             return await repository.withdraw()
         return await repository.save(decision)
 
-    async def edit(self, version, content, repository):
+    async def edit(
+        self, version: str, content: DraftContent, repository: KnowledgeEditDataAccess
+    ) -> None:
         pending, current_version = repository.version_state()
         require_pending(pending, current_version, version, "editing")
         existing, default_title, original_question = repository.content()

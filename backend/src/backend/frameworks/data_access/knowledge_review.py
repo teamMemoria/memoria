@@ -21,6 +21,7 @@ from backend.entities.knowledge import (
     require_pending,
     verified_attachment,
 )
+from backend.entities.policies import pinned_draft_reference
 from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.authored_policies import authored_policy_version
 from backend.frameworks.data_access.clock import utc_now
@@ -56,7 +57,6 @@ from backend.interface_adapters.presenters.knowledge_review import (
     _decision,
     draft_schema,
     draft_version,
-    pinned_draft_reference,
 )
 from backend.schemas.knowledge_review import (
     EditKnowledgeDraftInput,
@@ -328,12 +328,18 @@ class KnowledgeTransaction:
 
     def __init__(self, session, draft, membership):
         self.session, self.draft, self.membership = session, draft, membership
-        self.reference = pinned_draft_reference(draft, allow_legacy=True)
+        self.reference = pinned_draft_reference(
+            draft.source_key,
+            draft.answer_text,
+            draft.edited_question,
+            draft.verification_reference,
+            allow_legacy=True,
+        )
 
-    def version_state(self):
+    def version_state(self) -> tuple[bool, str]:
         return self.draft.status is DraftStatus.PENDING, draft_version(self.draft)
 
-    def content(self):
+    def content(self) -> tuple[DraftContent, str, str | None]:
         draft = self.draft
         return (
             DraftContent(draft.title, draft.edited_question, draft.answer_text),
@@ -341,7 +347,9 @@ class KnowledgeTransaction:
             draft.question,
         )
 
-    async def save_edit(self, content, changes_guidance, version):
+    async def save_edit(
+        self, content: DraftContent, changes_guidance: bool, version: str
+    ) -> None:
         draft = self.draft
         self.session.add(
             KnowledgeReview(

@@ -10,7 +10,7 @@ from backend.entities.policies import (
     FAQ_KEY,
     GOLD_EXTENSION_KEY,
     SOURCE_PREFIX,
-    usable_reference,
+    pinned_draft_reference,
 )
 from backend.entities.results import DraftStatus, ReviewAction, Speaker
 from backend.interface_adapters.presenters.assessments import (
@@ -62,17 +62,6 @@ def _decision(draft: KnowledgeDraft) -> KnowledgeDecision | None:
     )
 
 
-def pinned_draft_reference(draft, *, allow_legacy=False) -> dict[str, str] | None:
-    if draft.edited_question is not None:
-        return None
-    return usable_reference(
-        draft.source_key,
-        draft.answer_text,
-        draft.verification_reference,
-        allow_legacy=allow_legacy,
-    )
-
-
 def draft_version(draft):
     # Content-bound: a changed answer or reference requires another review.
     content = [
@@ -86,7 +75,9 @@ def draft_version(draft):
     if draft.title is not None or draft.edited_question is not None:
         content.extend([draft.title, draft.edited_question])
     if draft.verification_reference is None and (
-        pinned := pinned_draft_reference(draft)
+        pinned := pinned_draft_reference(
+            draft.source_key, draft.answer_text, draft.edited_question
+        )
     ):
         content.append(pinned)
     return (
@@ -125,7 +116,14 @@ def draft_schema(
         else None
     )
     approval_reference = (
-        pinned_draft_reference(draft) if draft.status is DraftStatus.PENDING else None
+        pinned_draft_reference(
+            draft.source_key,
+            draft.answer_text,
+            draft.edited_question,
+            draft.verification_reference,
+        )
+        if draft.status is DraftStatus.PENDING
+        else None
     )
     return KnowledgeDraftSchema(
         id=str(draft.id),
@@ -165,8 +163,10 @@ def draft_schema(
         ),
         can_attach_verification=(
             draft.status is DraftStatus.PENDING
-            and draft.edited_question is None
-            and usable_reference(draft.source_key, draft.answer_text) is not None
+            and pinned_draft_reference(
+                draft.source_key, draft.answer_text, draft.edited_question
+            )
+            is not None
         ),
         authored_policy_version=authored_policy_version,
         decision=_decision(draft),

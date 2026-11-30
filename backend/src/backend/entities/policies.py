@@ -94,3 +94,16 @@ def usable_reference(key, answer, reference=None, *, allow_legacy=False):
         "url": url,
         "quote": "\n".join(quote) if isinstance(quote, tuple) else quote,
     }
+
+
+def pinned_draft_reference(
+    key: str | None,
+    answer: str,
+    edited_question: str | None,
+    reference: dict[str, str] | None = None,
+    *,
+    allow_legacy: bool = False,
+) -> dict[str, str] | None:
+    if edited_question is not None:
+        return None
+    return usable_reference(key, answer, reference, allow_legacy=allow_legacy)
