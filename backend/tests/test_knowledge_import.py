@@ -539,6 +539,60 @@ async def test_pilot_auto_approves_facts_most_calls_agree_on(
         assert any(row["id"] == str(draft.id) for row in rows)
 
 
+def pilot_client(session, settings):
+    app = create_app(
+        providers=create_database_providers(sessions_for(session)),
+        settings=settings,
+        knowledge_import=pilot_knowledge_import(sessions_for(session), settings),
+    )
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    )
+
+
+async def entry_for(client, draft):
+    path = f"/api/manager/knowledge/drafts/{draft.id}"
+    return (await client.get(path, headers=APPROVER)).json()["entry"]
+
+
+async def test_rejecting_one_side_of_a_conflict_unblocks_the_other(session, data):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    await add_promo_calls(session, data, [7] * 6 + [30] * 4)
+    async with pilot_client(session, settings) as client:
+        imported = await client.post("/api/manager/knowledge/imports", headers=APPROVER)
+        assert imported.status_code == 200, imported.text
+        kept = await draft_by_key(session, VERIFIED_PROMO_KEY)
+        dropped = await draft_by_key(session, PROMO_PREFIX + "30")
+        approve = f"/api/manager/knowledge/drafts/{kept.id}/approve"
+        reject = f"/api/manager/knowledge/drafts/{dropped.id}/reject"
+
+        entry = await entry_for(client, kept)
+        body = {
+            "version": entry["version"],
+            "verifiedReferenceUrl": entry["approvalReference"]["url"],
+        }
+        blocked = await client.post(approve, headers=APPROVER, json=body)
+        assert blocked.status_code == 409
+
+        rejected = await client.post(
+            reject,
+            headers=APPROVER,
+            json={
+                "version": (await entry_for(client, dropped))["version"],
+                "reason": "Standard promo codes last 7 days.",
+            },
+        )
+        assert rejected.status_code == 200, rejected.text
+        # Importing the same calls again doesn't bring the conflict back.
+        again = await client.post("/api/manager/knowledge/imports", headers=APPROVER)
+        assert again.status_code == 200, again.text
+        assert (await entry_for(client, kept))["possibleConflicts"] == []
+
+        body["version"] = (await entry_for(client, kept))["version"]
+        approved = await client.post(approve, headers=APPROVER, json=body)
+        assert approved.status_code == 200, approved.text
+
+
 async def test_import_route_reports_refused_and_missing_pipelines(session, data):
     output = pipeline_output(data)
     output["status"] = "error"

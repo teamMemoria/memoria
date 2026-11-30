@@ -407,6 +407,13 @@ class KnowledgeTransaction:
                 )
         else:
             draft.status = DraftStatus.REJECTED
+            # A rejected answer can't contradict anything, so its conflicts
+            # stop blocking the other side.
+            await self._resolve_conflicts(
+                (KnowledgeConflict.draft_id == draft.id)
+                | (KnowledgeConflict.other_draft_id == draft.id),
+                utc_now(),
+            )
             session.add(
                 KnowledgeReview(
                     organization_id=draft.organization_id,
