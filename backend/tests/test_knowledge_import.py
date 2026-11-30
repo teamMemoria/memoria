@@ -397,23 +397,8 @@ async def test_import_route_runs_the_pipeline(session, data):
     assert agent.status_code == 403
 
 
-@pytest.mark.parametrize(
-    ("values", "approved", "external", "manager_change"),
-    [
-        ([7] * 10, True, False, None),
-        ([7] * 7 + [30] * 3, False, False, None),  # 70%, with an unresolved conflict.
-        ([7] * 6 + [30] * 4, False, False, None),
-        ([7] * 9, True, False, None),  # Enough calls for the configured threshold.
-        ([30] * 10, True, False, None),  # No publisher policy needed.
-        pytest.param([7] * 10, False, True, None, id="external-adapter"),
-        pytest.param([7] * 10, False, False, "edit", id="manager-edited"),
-        pytest.param([7] * 10, False, False, "unapprove", id="manager-unapproved"),
-    ],
-)
-async def test_pilot_auto_approves_facts_most_calls_agree_on(
-    session, data, values, approved, external, manager_change
-):
-    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+async def add_promo_calls(session, data, values):
+    """One stored call per value, each giving that many days for promo codes."""
     conversations = []
     for index, days in enumerate(values, 90000):
         evidence = prepare_dataset(
@@ -439,6 +424,27 @@ async def test_pilot_auto_approves_facts_most_calls_agree_on(
         await import_prepared(session, data.northwind.id, data.alex_agent.id, evidence)
         conversations.extend(evidence["conversations"])
     await session.commit()
+    return conversations
+
+
+@pytest.mark.parametrize(
+    ("values", "approved", "external", "manager_change"),
+    [
+        ([7] * 10, True, False, None),
+        ([7] * 7 + [30] * 3, False, False, None),  # 70%, with an unresolved conflict.
+        ([7] * 6 + [30] * 4, False, False, None),
+        ([7] * 9, True, False, None),  # Enough calls for the configured threshold.
+        ([30] * 10, True, False, None),  # No publisher policy needed.
+        pytest.param([7] * 10, False, True, None, id="external-adapter"),
+        pytest.param([7] * 10, False, False, "edit", id="manager-edited"),
+        pytest.param([7] * 10, False, False, "unapprove", id="manager-unapproved"),
+    ],
+)
+async def test_pilot_auto_approves_facts_most_calls_agree_on(
+    session, data, values, approved, external, manager_change
+):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    conversations = await add_promo_calls(session, data, values)
     if external:
         output = draft_candidates(NORTHWIND, conversations, AgreementSettings())
         service = service_for(session, FixedPipeline(output))
