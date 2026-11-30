@@ -5,12 +5,11 @@ cover the layer around them: adapters must not reach into frameworks, and the
 ``ml`` package may only be used by the modules listed here.
 """
 
-import ast
 from pathlib import Path
 
 import pytest
 
-from tests.architecture_rules import violations
+from tests.architecture_rules import imported_modules, violations
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend/src/backend"
@@ -36,31 +35,32 @@ ML_IMPORTERS = {
 PURE_ML_METRICS = ["prepare", "luna", "followup_task", "resolution_claims", "score"]
 
 
-def imported_modules(path: Path):
-    for node in ast.walk(ast.parse(path.read_text())):
-        if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0:
-            yield node.module or ""
+def module_name(path: Path) -> str:
+    return "backend." + ".".join(path.relative_to(BACKEND).with_suffix("").parts)
 
 
-def imports_package(path: Path, package: str) -> bool:
+def imports_package(source: str, module: str, package: str) -> bool:
+    """Whether ``source`` imports ``package`` in any form, relative ones included."""
     return any(
         name == package or name.startswith(package + ".")
-        for name in imported_modules(path)
+        for name in imported_modules(source, module)
     )
+
+
+def file_imports(path: Path, package: str) -> bool:
+    return imports_package(path.read_text(), module_name(path), package)
 
 
 def test_adapters_do_not_import_frameworks():
     for path in (BACKEND / "interface_adapters").rglob("*.py"):
-        assert not imports_package(path, "backend.frameworks"), path
+        assert not file_imports(path, "backend.frameworks"), path
 
 
 def test_only_the_listed_modules_import_ml():
     importers = {
         str(path.relative_to(BACKEND))
         for path in BACKEND.rglob("*.py")
-        if imports_package(path, "ml")
+        if file_imports(path, "ml")
     }
     assert importers <= ML_IMPORTERS, importers - ML_IMPORTERS
 
@@ -71,9 +71,40 @@ def test_ml_metrics_have_no_io_dependencies(name):
     assert not violations(path.read_text(), f"ml.metrics.{name}", layer="ml"), path
 
 
-def test_the_rules_reject_a_violation(tmp_path):
+ADAPTER = "backend.interface_adapters.example"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import backend.frameworks.database\n",
+        "from backend.frameworks.database import models\n",
+        "from backend import frameworks\n",
+        "from ..frameworks.database import models\n",
+        "from .. import frameworks\n",
+    ],
+)
+def test_the_adapter_guard_sees_every_import_form(source):
+    assert imports_package(source, ADAPTER, "backend.frameworks")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from backend.entities import checks\n",
+        "from . import ports\n",
+        "from ..entities.checks import CheckOutcome\n",
+    ],
+)
+def test_the_adapter_guard_allows_inner_layers(source):
+    assert not imports_package(source, ADAPTER, "backend.frameworks")
+
+
+def test_the_ml_guard_sees_package_imports():
+    assert imports_package("import ml.wording\n", ADAPTER, "ml")
+    assert imports_package("from ml import wording\n", ADAPTER, "ml")
+
+
+def test_the_io_rule_rejects_a_violation():
     # A guard that never fails proves nothing.
-    adapter = tmp_path / "adapter.py"
-    adapter.write_text("from backend.frameworks.database import models\n")
-    assert imports_package(adapter, "backend.frameworks")
     assert violations("import pathlib\n", "ml.metrics.example", layer="ml")
