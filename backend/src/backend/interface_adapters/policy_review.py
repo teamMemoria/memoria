@@ -15,6 +15,7 @@ from backend.entities.guidelines import (
     SHIPPING_FEE,
 )
 from backend.entities.policies import EXTENSION_KEY, FAQ_KEY, GOLD_EXTENSION_KEY
+from backend.interface_adapters.abcd.scorer import TemplatePilot
 from backend.interface_adapters.draft_examples import PUBLISHER_RULES
 from backend.interface_adapters.policy_evidence import (
     SCORED,
@@ -22,7 +23,6 @@ from backend.interface_adapters.policy_evidence import (
     verification_key,
     verify,
 )
-from backend.interface_adapters.scorer import TemplatePilot
 
 VERSION = "layer1-luna-v2"
 RULE_VERSION = "layer1-policy-rubric-v2"

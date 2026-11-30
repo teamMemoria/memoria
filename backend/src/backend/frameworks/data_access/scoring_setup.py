@@ -16,9 +16,9 @@ from ml.metrics.score import MIDPOINT_VERSION, midpoint_percentage
 from backend.entities.score_policy import PercentagePolicy
 from backend.frameworks.data_access.analysis import AnalysisService
 from backend.frameworks.data_access.draft_setup import pilot_knowledge_import
+from backend.interface_adapters.abcd.scorer import TemplatePilot
 from backend.interface_adapters.policy_review import VERSION as POLICY_VERSION
 from backend.interface_adapters.policy_review import PolicyScoring
-from backend.interface_adapters.scorer import TemplatePilot
 
 
 def pilot_services(sessions, settings):

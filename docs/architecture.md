@@ -76,7 +76,8 @@ backend/src/backend/
 │   ├── records.py            # loaded-record shapes, independent of ORM
 │   ├── controllers/assessments.py  # schema parsing → pure validation
 │   ├── presenters/           # assessments, reviews, knowledge, progress responses
-│   ├── scorer.py and *_checks.py, policy_*.py  # the pilot scorer and its checks
+│   ├── abcd/                 # ABCD recognizers: the pilot scorer and its checks
+│   ├── policy_review.py, policy_evidence.py  # authored-policy scoring on top of it
 │   └── drafts.py, draft_examples.py  # the pilot's draft generator
 ├── frameworks/
 │   ├── http/                 # request validation, authorization, delegation
