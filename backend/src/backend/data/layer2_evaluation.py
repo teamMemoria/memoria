@@ -18,8 +18,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from backend.data.value_claims import LEVELS, claims, values
-from backend.entities.inferred_knowledge import AgreementSettings, Claim, Topic
-from backend.use_cases.inferred_knowledge import InferCandidates
+from backend.entities.inferred_knowledge import AgreementSettings, Topic, learn
 
 BACKEND = Path(__file__).resolve().parents[3]
 OUT = BACKEND / "results" / "layer2-candidates.md"
@@ -36,16 +35,6 @@ def fetch(name: str) -> Path:
         urllib.request.urlretrieve(ABCD + name, path.with_suffix(".part"))
         path.with_suffix(".part").rename(path)
     return path
-
-
-class Calls:
-    """A ``ClaimSource`` over claims already read from calls."""
-
-    def __init__(self, claims: list[Claim]):
-        self.items = claims
-
-    def claims(self) -> list[Claim]:
-        return self.items
 
 
 def answer_key(guidelines: dict) -> dict[str, list[tuple[str, set[str]]]]:
@@ -90,9 +79,7 @@ def evaluate(dump: dict, guidelines: dict, sizes=(500, 1000, 2000, 4000)) -> str
     ]
     settings = AgreementSettings()
     for n in [n for n in sizes if n < len(train)] + [len(train)]:
-        topics = InferCandidates(
-            Calls([c for call in train[:n] for c in call]), settings
-        ).execute()
+        topics = learn([c for call in train[:n] for c in call], settings)
         candidates = {
             (t.scope, t.votes()[0][0]): t
             for t in topics

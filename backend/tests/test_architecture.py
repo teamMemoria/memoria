@@ -30,6 +30,15 @@ def test_business_dependencies_point_inward():
             assert not violations(path.read_text(), module), path
 
 
+def test_layer2_draft_generation_cannot_import_verification_sources():
+    drafts = BACKEND / "interface_adapters/drafts.py"
+    assert not violations(
+        drafts.read_text(),
+        "backend.interface_adapters.drafts",
+        forbidden_imports=("backend.entities.guidelines", "backend.entities.policies"),
+    )
+
+
 # Old package names. Their modules now live in the layers they belong to, and the
 # names must not come back as a second home for new code.
 RETIRED_PACKAGES = ("api", "models", "services", "providers", "db")
@@ -96,7 +105,7 @@ class Block(importlib.abc.MetaPathFinder):
             raise RuntimeError(fullname)
 sys.meta_path.insert(0, Block())
 for name in ['entities.assessments', 'entities.scoring', 'entities.knowledge',
-             'entities.knowledge_import', 'entities.inferred_knowledge', 'use_cases.assessments', 'use_cases.assessment_runs', 'use_cases.record_review_decision', 'use_cases.knowledge', 'use_cases.inferred_knowledge']:
+             'entities.knowledge_import', 'entities.inferred_knowledge', 'use_cases.assessments', 'use_cases.assessment_runs', 'use_cases.record_review_decision', 'use_cases.knowledge']:
     importlib.import_module('backend.' + name)
 from backend.use_cases.record_review_decision import ReviewDecisionInput, validate_review_decision
 try:

@@ -5,6 +5,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
+SOURCE_PREFIX = "layer2-"
+PROMO_PREFIX = SOURCE_PREFIX + "promo-days-"
+CONSENSUS_PREFIX = SOURCE_PREFIX + "consensus-"
 PIPELINE_SCHEMA = "knowledge-pipeline/1"
 IMPORTABLE_STATUSES = {"ok", "completed_with_failures"}
 CONFLICT_STATUSES = {"possible_conflict", "unresolved"}

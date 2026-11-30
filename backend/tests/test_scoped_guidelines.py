@@ -1,15 +1,15 @@
 import pytest
 
-from backend.entities.draft_matches import promo_days
 from backend.entities.guidelines import (
     GUIDELINE_URL,
     GUIDELINES,
     PROMO_AGE,
     SHIPPING_FEE,
 )
-from backend.entities.policies import matches_verification
+from backend.entities.policies import VERIFIED_PROMO_KEY, matches_verification
+from backend.interface_adapters.abcd.draft_matches import promo_days
+from backend.interface_adapters.abcd.guideline_checks import shipping_fee
 from backend.interface_adapters.controllers.assessments import validate_payload
-from backend.interface_adapters.guideline_checks import shipping_fee
 from tests.scoring_fixtures import (
     approved_guideline,
     events,
@@ -50,6 +50,28 @@ def test_typical_promo_approval_is_separate_from_the_standard_expiry_verifier():
         "Standard promo codes expire after 7 days.",
         guide.quote,
         GUIDELINE_URL,
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("Standard promo codes typically last 7 days.", True),
+        ("Standard promo codes usually expire after 7 days.", True),
+        ("Standard promo codes usually expire after 14 days.", False),
+        ("All promo codes usually expire after 7 days.", False),
+        (
+            "Standard promo codes typically last 7 days. Replace all expired codes.",
+            False,
+        ),
+    ],
+)
+def test_typical_promo_verification_binds_the_duration_and_scope(answer, expected):
+    assert (
+        matches_verification(
+            VERIFIED_PROMO_KEY, answer, GUIDELINES[PROMO_AGE].quote, GUIDELINE_URL
+        )
+        is expected
     )
 
 

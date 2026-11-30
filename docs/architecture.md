@@ -64,11 +64,10 @@ backend/src/backend/
 │   ├── progress.py           # progress periods, date ranges and result counts
 │   ├── assessments.py        # assessment input/output, evidence and retry rules
 │   ├── scoring.py, score_policy.py  # arithmetic and evidence validation
-│   └── fulfilment.py, refund_amount.py, extension.py, draft_matches.py
+│   └── fulfilment.py, refund_amount.py
 ├── use_cases/
 │   ├── record_review_decision.py  # input, result, repository, interactor
 │   ├── knowledge.py          # decision/import Interactors + interfaces
-│   ├── inferred_knowledge.py # InferCandidates
 │   ├── assessments.py        # AssessmentInteractor + Input Boundary
 │   └── assessment_runs.py    # run commands/status, input and data-access boundaries
 ├── interface_adapters/
@@ -76,7 +75,8 @@ backend/src/backend/
 │   ├── records.py            # loaded-record shapes, independent of ORM
 │   ├── controllers/assessments.py  # schema parsing → pure validation
 │   ├── presenters/           # assessments, reviews, knowledge, progress responses
-│   ├── scorer.py and *_checks.py, policy_*.py  # the pilot scorer and its checks
+│   ├── abcd/                 # ABCD recognizers: the scorer, its checks, FAQ/promo/extension
+│   ├── policy_review.py, policy_evidence.py  # authored-policy scoring on top of it
 │   └── drafts.py, draft_examples.py  # the pilot's draft generator
 ├── frameworks/
 │   ├── http/                 # request validation, authorization, delegation

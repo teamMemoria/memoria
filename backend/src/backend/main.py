@@ -16,6 +16,7 @@ from backend.frameworks.data_access.analysis import AnalysisRunsAdapter, Analysi
 from backend.frameworks.data_access.database import create_database_providers
 from backend.frameworks.data_access.knowledge_import import KnowledgeImportService
 from backend.frameworks.database.session import create_database
+from backend.frameworks.demo_scorecards import ArchivedReads, DemoScorecards
 from backend.frameworks.http import analysis as analysis_api
 from backend.frameworks.http import (
     calls,
@@ -28,8 +29,8 @@ from backend.frameworks.http import (
     reviews,
     viewer,
 )
-from backend.frameworks.http.demo_scorecards import DemoScorecards
 from backend.frameworks.http.dependencies import get_db_session
+from backend.frameworks.narration import DEFAULT_CACHE
 from backend.interface_adapters.ports import Providers
 from backend.use_cases.assessment_runs import AssessmentRunsInteractor
 
@@ -52,7 +53,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="Call Assist", lifespan=lifespan)
     settings = settings or Settings()
-    app.state.demo_scorecards = (
+    archive = (
         DemoScorecards(settings.demo_scorecard_file)
         if settings.public_demo and settings.demo_scorecard_file
         else None
@@ -68,7 +69,13 @@ def create_app(
     app.state.database = database
     if providers is None:
         providers = create_database_providers(database.sessions)
-    app.state.providers = providers
+    app.state.providers = (
+        ArchivedReads(providers, archive).bind() if archive else providers
+    )
+    app.state.call_writes_disabled = archive is not None
+    app.state.narration_cache = (
+        archive.narration_directory if archive else DEFAULT_CACHE
+    )
     app.state.settings = settings
     # Analysis always reads and writes PostgreSQL; tests inject their own adapter.
     if settings.layer2_pilot_enabled:

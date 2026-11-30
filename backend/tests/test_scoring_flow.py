@@ -6,12 +6,12 @@ from ml.abcd import _source_metadata, prepare_dataset
 
 from backend.core.config import Settings
 from backend.entities.assessments import ReportRejectedError
-from backend.entities.extension import extension_refusal
 from backend.entities.policies import _VERIFICATION_SOURCES, PROMO_PREFIX
 from backend.entities.score_policy import overall_for_form, overall_for_profile
 from backend.frameworks.data_access.assessment_storage import import_prepared
 from backend.frameworks.data_access.database import create_database_providers
 from backend.frameworks.data_access.scoring_setup import pilot_services
+from backend.interface_adapters.abcd.extension import extension_refusal
 from backend.interface_adapters.controllers.assessments import validate_payload
 from backend.main import create_app
 from tests.database_seed import ALEX, MAYA, RILEY, SAM, scoring_data, sessions_for
@@ -208,6 +208,9 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         assert (await client.post(IMPORT, headers=headers(MAYA))).json()[
             "unchanged"
         ] == 1
+        sources.append(await add_call(session, data, 210, 14))
+        refreshed = await client.post(IMPORT, headers=headers(MAYA))
+        assert refreshed.status_code == 200 and refreshed.json()["updated"] == 1
         drafts = (await client.get(DRAFTS, headers=headers(MAYA))).json()
         draft = next(
             d
@@ -216,7 +219,7 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         )
         assert draft["status"] == "draft" and draft["verificationReference"] is None
         assert set(draft["sourceConversationIds"]) == set(sources)
-        assert len(draft["passages"]) == 20
+        assert len(draft["passages"]) == 22
         base = f"{DRAFTS}/{draft['id']}"
         reference = {
             "title": "Northwind sample promotion policy",
@@ -254,7 +257,7 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         monkeypatch.setitem(
             _VERIFICATION_SOURCES,
             PROMO_PREFIX + "14",
-            (reference["quote"], reference["quote"], reference["url"]),
+            (draft["paragraphs"][0], reference["quote"], reference["url"]),
         )
         assert (await verify(reference)).status_code == 409
         current = (await client.get(base, headers=headers(MAYA))).json()["entry"]
@@ -307,7 +310,7 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         policy_citation = next(
             cite for cite in scored_value["citations"] if cite["kind"] == "reference"
         )
-        assert policy_citation["quote"] == reference["quote"]
+        assert policy_citation["quote"] == draft["paragraphs"][0]
         assert policy_citation["reference_version"].startswith("review-")
         assert any(
             entry["id"] == policy_citation["reference_id"]
