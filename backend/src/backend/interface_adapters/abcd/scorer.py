@@ -17,6 +17,7 @@ from backend.entities.assessments import (
     ReportRejectedError,
     WeightProfile,
 )
+from backend.entities.checks import combine_findings
 from backend.entities.draft_matches import faq_search, promo_days, promo_exchange
 from backend.entities.extension import extension_refusal
 from backend.entities.fulfilment import OUTCOME, REQUESTS, VALUE, recorded_outcomes
@@ -74,25 +75,6 @@ CHECK_SPLITS = {
 }
 
 FAQ_LIMIT = "Procedure score covers the FAQ search step only. Product selection, ordering and answer accuracy are outside this pilot."
-
-
-def _combine_scoped_findings(findings):
-    if len(findings) == 1:
-        return findings[0]
-    outcomes = {outcome for outcome, _, _ in findings}
-    reasons = " ".join(dict.fromkeys(reason for _, reason, _ in findings))
-    citations = []
-    for _, _, evidence in findings:
-        for citation in evidence:
-            if citation not in citations:
-                citations.append(citation)
-    if len(outcomes) == 1:
-        return findings[0][0], reasons, citations
-    return (
-        "unresolved",
-        f"The applicable guideline checks disagree. {reasons}",
-        citations,
-    )
 
 
 class TemplatePilot:
@@ -377,8 +359,7 @@ class TemplatePilot:
             for rule, finding in candidates.items():
                 findings.setdefault(rule, []).append(finding)
         return {
-            rule: _combine_scoped_findings(proposals)
-            for rule, proposals in findings.items()
+            rule: combine_findings(proposals) for rule, proposals in findings.items()
         }
 
     def _subscription_claim_findings(self, request):
