@@ -8,7 +8,7 @@ from ml.metrics.prepare import digest
 from ml.wording import quotation_context
 
 from backend.entities.fulfilment import single_order
-from backend.entities.policies import matches_verification
+from backend.entities.policies import usable_reference
 
 VERSION = "policy-evidence-v1"
 SCORED = {"supported", "breach"}
@@ -39,12 +39,8 @@ def eligible_reference(ref, conversation_id):
         and bool(url)
         and url == ref.get("verified_reference_url")
         and conversation_id not in ref.get("draft_conversation_ids", [])
-        and matches_verification(
-            ref.get("draft_source_key"),
-            ref["text"],
-            verification.get("quote") or "",
-            url,
-        )
+        and usable_reference(ref.get("draft_source_key"), ref["text"], verification)
+        is not None
     )
 
 

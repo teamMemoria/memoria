@@ -10,8 +10,7 @@ from backend.entities.policies import (
     FAQ_KEY,
     GOLD_EXTENSION_KEY,
     SOURCE_PREFIX,
-    matches_verification,
-    verification_source,
+    pinned_draft_reference,
 )
 from backend.entities.results import DraftStatus, ReviewAction, Speaker
 from backend.interface_adapters.presenters.assessments import (
@@ -58,28 +57,9 @@ def _decision(draft: KnowledgeDraft) -> KnowledgeDecision | None:
             member.user.external_id, member.user.display_name
         )
         if member
-        else "Unknown reviewer",
+        else "System",
         decided_at=iso_timestamp(review.reviewed_at),
     )
-
-
-def pinned_draft_reference(draft) -> dict[str, str] | None:
-    if draft.edited_question is not None:
-        return None
-    source = verification_source(draft.source_key, draft.answer_text)
-    if source is None:
-        return None
-    _, quote, url = source
-    stored = draft.verification_reference
-    if stored is not None and not matches_verification(
-        draft.source_key, draft.answer_text, stored.get("quote", ""), stored.get("url")
-    ):
-        return None
-    return {
-        "title": "ABCD publisher guideline",
-        "url": url,
-        "quote": "\n".join(quote) if isinstance(quote, tuple) else quote,
-    }
 
 
 def draft_version(draft):
@@ -95,7 +75,9 @@ def draft_version(draft):
     if draft.title is not None or draft.edited_question is not None:
         content.extend([draft.title, draft.edited_question])
     if draft.verification_reference is None and (
-        pinned := pinned_draft_reference(draft)
+        pinned := pinned_draft_reference(
+            draft.source_key, draft.answer_text, draft.edited_question
+        )
     ):
         content.append(pinned)
     return (
@@ -134,7 +116,14 @@ def draft_schema(
         else None
     )
     approval_reference = (
-        pinned_draft_reference(draft) if draft.status is DraftStatus.PENDING else None
+        pinned_draft_reference(
+            draft.source_key,
+            draft.answer_text,
+            draft.edited_question,
+            draft.verification_reference,
+        )
+        if draft.status is DraftStatus.PENDING
+        else None
     )
     return KnowledgeDraftSchema(
         id=str(draft.id),
@@ -174,8 +163,10 @@ def draft_schema(
         ),
         can_attach_verification=(
             draft.status is DraftStatus.PENDING
-            and draft.edited_question is None
-            and verification_source(draft.source_key, draft.answer_text) is not None
+            and pinned_draft_reference(
+                draft.source_key, draft.answer_text, draft.edited_question
+            )
+            is not None
         ),
         authored_policy_version=authored_policy_version,
         decision=_decision(draft),

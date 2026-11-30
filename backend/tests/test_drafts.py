@@ -34,20 +34,22 @@ def test_recurring_questions_preserve_each_variant_and_require_exact_evidence():
             for c in conversations
         ],
     }
-    results = draft_candidates(
-        "org", conversations, AgreementSettings(min_calls=2), [candidate]
-    )
-    (draft,) = results["drafts"]
-    assert (
+    settings = AgreementSettings(min_calls=2, conflict_calls=1)
+    results = draft_candidates("org", conversations, settings, [candidate])
+    first, second = results["drafts"]
+    assert all(
         draft["status"] == "draft"
         and not draft["audit_eligible"]
         and not draft["trusted"]
+        for draft in (first, second)
     )
-    assert {p["quote"] for p in draft["answer_passages"]} == {
-        "Thirty days.",
-        "Sixty days.",
-    }
+    assert {
+        tuple(p["quote"] for p in draft["answer_passages"]) for draft in (first, second)
+    } == {("Thirty days.",), ("Sixty days.",)}
+    assert len(results["conflicts"]["possible_conflicts"]) == 1
+    assert (
+        draft_candidates("org", list(reversed(conversations)), settings, [candidate])
+        == results
+    )
     candidate["occurrences"][0]["observations"][1][2] = "An invented quote"
-    assert not draft_candidates(
-        "org", conversations, AgreementSettings(min_calls=2), [candidate]
-    )["drafts"]
+    assert not draft_candidates("org", conversations, settings, [candidate])["drafts"]

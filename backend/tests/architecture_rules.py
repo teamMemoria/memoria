@@ -33,13 +33,15 @@ OUTER_MODULES = (
 )
 
 
-def violations(source, module, *, layer="core"):
+def violations(source, module, *, layer="core", forbidden_imports=None):
     """Reject forbidden imports and file/clock calls, including common aliases."""
     tree = ast.parse(source)
     package = module.rpartition(".")[0]
-    forbidden = IO_MODULES + (
-        OUTER_MODULES + ("ml",) if layer != "ml" else ("backend",)
-    )
+    forbidden = forbidden_imports
+    if forbidden is None:
+        forbidden = IO_MODULES + (
+            OUTER_MODULES + ("ml",) if layer != "ml" else ("backend",)
+        )
     if ".entities." in module:
         forbidden += ("backend.use_cases",)
     aliases = {}

@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+from backend.entities.inferred_knowledge import AgreementSettings, agrees
+from backend.entities.policies import pinned_draft_reference
+
 
 class KnowledgeDecisionRejected(ValueError):
     pass
@@ -28,6 +31,78 @@ class DraftDecisionState:
     approved: bool = False
 
 
+def require_pending(
+    pending: bool, version: str, expected: str, operation: str = "reviewing"
+) -> None:
+    if not pending or version != expected:
+        raise KnowledgeDecisionRejected(
+            f"Draft changed or already decided. Reload before {operation}."
+        )
+
+
+@dataclass(frozen=True)
+class DraftContent:
+    title: str | None
+    question: str | None
+    guidance: str
+
+    def normalize(
+        self, default_title: str, original_question: str | None
+    ) -> "DraftContent":
+        return DraftContent(
+            None if self.title == default_title else self.title,
+            None if self.question == original_question else self.question,
+            self.guidance,
+        )
+
+    def changes_guidance(self, earlier: "DraftContent") -> bool:
+        return (self.question, self.guidance) != (earlier.question, earlier.guidance)
+
+
+def verified_attachment(key, answer, edited_question, title, url, quote):
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        raise KnowledgeDecisionRejected(
+            "Enter a valid verification source URL."
+        ) from None
+    reference = {"title": title.strip(), "url": url, "quote": quote.strip()}
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or not reference["title"]
+        or pinned_draft_reference(key, answer, edited_question, reference) is None
+    ):
+        raise KnowledgeDecisionRejected(
+            "Attach the exact quotation from the applicable independent guideline."
+        )
+    return reference
+
+
+def automatically_approves(
+    agreement: tuple[int, int],
+    settings: AgreementSettings,
+    *,
+    pending: bool,
+    duplicate: bool,
+    has_conflict: bool,
+    manager_changed: bool,
+    disputed: bool,
+) -> bool:
+    support, total = agreement
+    return (
+        pending
+        and not duplicate
+        and not has_conflict
+        and not manager_changed
+        and not disputed
+        and 0 < support <= total
+        and agrees(support, total, settings)
+    )
+
+
 def validate_decision(draft: DraftDecisionState, decision: KnowledgeInput):
     if decision.outcome == "unapproved":
         if not draft.approved or decision.version != draft.version:
@@ -35,10 +110,7 @@ def validate_decision(draft: DraftDecisionState, decision: KnowledgeInput):
                 "Draft changed or is no longer approved. Reload before reviewing."
             )
         return
-    if not draft.pending or decision.version != draft.version:
-        raise KnowledgeDecisionRejected(
-            "Draft changed or already decided. Reload before reviewing."
-        )
+    require_pending(draft.pending, draft.version, decision.version)
     if decision.outcome == "approved":
         reference = draft.reference
         if decision.authored_policy_version is not None:

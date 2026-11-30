@@ -4,16 +4,6 @@ import re
 
 from ml.wording import quotation_context
 
-from backend.entities.guidelines import (
-    CART,
-    OVERNIGHT,
-    PRICE,
-    PROMO_AGE,
-    RETURN_COLOUR,
-    RETURN_SIZE,
-    SHIPPING_FEE,
-)
-
 WRONG_COLOUR = r"\bwrong colou?r(?:l)?\b"
 WRONG_SIZE = r"\b(?:wrong size|too (?:small|large|big)|(?:it )?doesn['’]t fit)\b"
 CART_REQUEST = (
@@ -41,23 +31,6 @@ def event(events, speaker, pattern, *, after=0, before=None):
         ):
             return turn
     return None
-
-
-SCOPED_EXEMPLARS = {
-    SHIPPING_FEE: (
-        r"\bshipping (?:fee|cost|charge)s?\b|\bcost of shipping\b",
-        r"\bwaiv(?:e|ed)\b|\bpartial (?:shipping )?refund\b",
-    ),
-    OVERNIGHT: (r"\b(?:upgrade|overnight)\b", r"\btoo late|charge|shipping status\b"),
-    RETURN_COLOUR: (WRONG_COLOUR, r"\b(?:return|members?)\b"),
-    RETURN_SIZE: (WRONG_SIZE, r"\b(?:return|members?)\b"),
-    CART: (CART_REQUEST, r"\b(?:refresh|log out)\b"),
-    PRICE: (
-        r"(?=.*\b(?:yesterday|last night)\b).*\b(?:price|cost|expensive|cheaper|sale|buy|paid)\b",
-        r"\b(?:price|prices|pricing|promo|discount)\b",
-    ),
-    PROMO_AGE: (PROMO_REQUEST, r"\b(?:usually|typically|seven days|7 days|a week)\b"),
-}
 
 
 # Discovery cues for published guidelines, with the category and workflow used in scoring.
@@ -93,41 +66,3 @@ PUBLISHER_RULES = {
         r"\b(?:cookies|log out|sign out|search for a different)\b",
     ),
 }
-
-
-def _publisher_event(events, speaker, pattern, *, after=None):
-    """Find a related turn for review of a published guideline."""
-    return next(
-        (
-            turn
-            for turn in events
-            if turn["speaker"] == speaker
-            and (after is None or turn["turn_id"] > after)
-            and re.search(pattern, turn["text"], re.IGNORECASE)
-        ),
-        None,
-    )
-
-
-def _first_example(conversations, find_turn, inquiry, response):
-    for conversation in conversations:
-        events = conversation["events"]
-        question = find_turn(events, "customer", inquiry)
-        if question is None:
-            continue
-        reply = find_turn(events, "agent", response, after=question["turn_id"])
-        if reply is not None:
-            return conversation, question, reply
-    return None
-
-
-def examples(conversations):
-    """Yield a cited example per guideline so a Manager can review the draft."""
-    for key, (inquiry, response) in SCOPED_EXEMPLARS.items():
-        if example := _first_example(conversations, event, inquiry, response):
-            yield key, example
-    for key, (_, _, inquiry, response) in PUBLISHER_RULES.items():
-        if example := _first_example(
-            conversations, _publisher_event, inquiry, response
-        ):
-            yield key, example
