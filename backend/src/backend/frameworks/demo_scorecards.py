@@ -1,12 +1,12 @@
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
-from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request
 from pydantic import TypeAdapter
 
+from backend.interface_adapters.ports import Providers
 from backend.schemas import CallReview, Conversation, DemoProfile
-from backend.schemas.reviews import TeamConversation
+from backend.schemas.reviews import FindingReviewDetail, TeamConversation
 
 
 class DemoScorecards:
@@ -71,10 +71,10 @@ class DemoScorecards:
                 visible.append(row.model_copy(update=update))
         return visible
 
-    def call(self, record: CallReview) -> CallReview:
-        card = self.match(record)
+    def call(self, record: CallReview | None) -> CallReview | None:
+        card = self.match(record) if record is not None else None
         if card is None:
-            raise HTTPException(404, "Conversation not found")
+            return None
         return card.model_copy(
             update={
                 "id": record.id,
@@ -84,13 +84,58 @@ class DemoScorecards:
         )
 
 
-def get_demo_scorecards(request: Request) -> DemoScorecards | None:
-    return request.app.state.demo_scorecards
+class ArchivedReads:
+    def __init__(self, providers: Providers, archive: DemoScorecards):
+        self.providers = providers
+        self.archive = archive
 
+    def bind(self) -> Providers:
+        return replace(
+            self.providers,
+            calls=self,
+            conversations=self,
+            demo_profiles=self if self.providers.demo_profiles else None,
+            reviews=self if self.providers.reviews else None,
+        )
 
-DemoScorecardsDep = Annotated[DemoScorecards | None, Depends(get_demo_scorecards)]
+    async def list_for_agent(self, organization_id, agent_id):
+        rows = await self.providers.conversations.list_for_agent(
+            organization_id, agent_id
+        )
+        return self.archive.conversations(rows)
 
+    async def get_for_agent(self, organization_id, agent_id, conversation_id):
+        call = await self.providers.calls.get_for_agent(
+            organization_id, agent_id, conversation_id
+        )
+        return self.archive.call(call)
 
-def require_saved_calls(scorecards: DemoScorecardsDep) -> None:
-    if scorecards is not None:
-        raise HTTPException(405, "Simulation scorecards are read-only")
+    async def list_profiles(self):
+        assert self.providers.demo_profiles is not None
+        return self.archive.profiles(await self.providers.demo_profiles.list_profiles())
+
+    async def list_for_manager(
+        self, organization_id, manager_id, status="all", query=""
+    ):
+        assert self.providers.reviews is not None
+        # Archived rows carry neither saved review status nor saved assessment scores.
+        rows = await self.providers.reviews.list_for_manager(
+            organization_id, manager_id
+        )
+        return self.archive.conversations(rows)
+
+    async def get_for_manager(self, organization_id, manager_id, conversation_id):
+        assert self.providers.reviews is not None
+        detail = await self.providers.reviews.get_for_manager(
+            organization_id, manager_id, conversation_id
+        )
+        call = self.archive.call(detail.call) if detail else None
+        return FindingReviewDetail(call=call, can_decide=False) if call else None
+
+    def decision_repository(
+        self, organization_id, manager_id, conversation_id, finding_id
+    ):
+        assert self.providers.reviews is not None
+        return self.providers.reviews.decision_repository(
+            organization_id, manager_id, conversation_id, finding_id
+        )
