@@ -3,11 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from backend.entities.identity import can_read_agent_record
 from backend.errors import ProviderUnavailableError, RecordNotFoundError
 from backend.frameworks.http.conversations import AgentDep
-from backend.frameworks.http.demo_scorecards import (
-    DemoScorecardsDep,
-    require_saved_calls,
-)
-from backend.frameworks.http.dependencies import ProvidersDep
+from backend.frameworks.http.dependencies import ProvidersDep, require_saved_calls
 from backend.frameworks.http.knowledge import for_requester
 from backend.interface_adapters.ports import FeedbackProvider, Providers
 from backend.schemas import AgentContext, CallReview, ReviewRequest
@@ -21,7 +17,6 @@ async def get_call(
     conversation_id: str,
     user: AgentDep,
     providers: ProvidersDep,
-    scorecards: DemoScorecardsDep,
 ) -> CallReview:
     """The call overview and audit evidence for one of the requester's conversations.
 
@@ -36,8 +31,6 @@ async def get_call(
         user, user.organization_id, call.agent_id
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
-    if scorecards:
-        return scorecards.call(call)
     # References follow the same rule as the knowledge routes: no other agents' IDs.
     return call.model_copy(
         update={
