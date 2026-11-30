@@ -7,9 +7,9 @@ from ml.versions import digest
 
 from backend.data.masking import mask_text
 from backend.data.value_claims import statement_claims, subject
-from backend.entities.draft_matches import promo_exchange
 from backend.entities.inferred_knowledge import AgreementSettings, Claim, learn
 from backend.entities.knowledge_import import CONSENSUS_PREFIX, PROMO_PREFIX
+from backend.interface_adapters.abcd.draft_matches import promo_exchange
 
 PROMO_TOPIC = "Standard promo code expiry"
 UNCLASSIFIED = "Support"

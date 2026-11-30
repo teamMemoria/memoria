@@ -1,6 +1,5 @@
 import pytest
 
-from backend.entities.draft_matches import promo_days
 from backend.entities.guidelines import (
     GUIDELINE_URL,
     GUIDELINES,
@@ -8,8 +7,9 @@ from backend.entities.guidelines import (
     SHIPPING_FEE,
 )
 from backend.entities.policies import VERIFIED_PROMO_KEY, matches_verification
+from backend.interface_adapters.abcd.draft_matches import promo_days
+from backend.interface_adapters.abcd.guideline_checks import shipping_fee
 from backend.interface_adapters.controllers.assessments import validate_payload
-from backend.interface_adapters.guideline_checks import shipping_fee
 from tests.scoring_fixtures import (
     approved_guideline,
     events,

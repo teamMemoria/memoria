@@ -321,7 +321,7 @@ def test_local_gate_rejects_invalid_policy_proofs(case, alteration):
 
 
 def test_cart_policy_allows_either_approved_option():
-    from backend.interface_adapters.guideline_checks import cart
+    from backend.interface_adapters.abcd.guideline_checks import cart
 
     for reply in (
         "Please sign out and back in.",

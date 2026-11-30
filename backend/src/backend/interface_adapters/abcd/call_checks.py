@@ -94,7 +94,12 @@ def ordered_turns(events, *steps):
     return tuple(matched)
 
 
-def _closure(events, response):
+def closure(events, response):
+    """The agent's "anything else?" and the customer's "no", after ``response``.
+
+    Returns the two turns, or ``()`` when the call has no such closing exchange.
+    Shared with the fulfilment checks, so it is part of this module's interface.
+    """
     for index, turn in enumerate(events):
         if turn["turn_id"] <= response["turn_id"] or turn["speaker"] != "agent":
             continue
@@ -330,7 +335,7 @@ def observed_workflow(events):
         ):
             checks["completeness.promises_next_steps"] = finding
     elif key in {"shipping", "payment", "pricing"} and (
-        closing := _closure(events, response)
+        closing := closure(events, response)
     ):
         other_questions = [
             turn

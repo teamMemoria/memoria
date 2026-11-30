@@ -14,8 +14,8 @@ from backend.entities.refund_amount import (
     REFUND_AMOUNT_CHECK,
     SUBSCRIPTION_PRICE_CHECK,
 )
+from backend.interface_adapters.abcd.guideline_checks import SCOPED_CHECKS, return_size
 from backend.interface_adapters.controllers.assessments import validate_payload
-from backend.interface_adapters.guideline_checks import SCOPED_CHECKS, return_size
 from tests.scoring_fixtures import (
     approved_guideline,
     events,

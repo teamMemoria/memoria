@@ -7,7 +7,7 @@ from ml.metrics.resolution_claims import recorded_resolution_claims
 from ml.wording import quotation_context
 
 from backend.entities.guidelines import SHIPPING_FEE
-from backend.interface_adapters.call_checks import ACKNOWLEDGE
+from backend.interface_adapters.abcd.call_checks import ACKNOWLEDGE
 
 PURPOSE = re.compile(
     r"\b(?:refund|return|cancel|exchange|upgrade|delay|shipping|delivery|order|password|"
