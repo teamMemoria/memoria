@@ -1,17 +1,23 @@
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.entities.knowledge import require_approver
 from backend.entities.knowledge_import import CONFLICT_STATUSES
 from backend.entities.results import ResolutionStatus
+from backend.frameworks.data_access.knowledge_health import settle_topic_dispute
 from backend.frameworks.database.models import (
     DraftStatus,
+    EntryStatus,
     KnowledgeConflict,
     KnowledgeDraft,
+    KnowledgeDraftEntryMatch,
     KnowledgeEntry,
     KnowledgeReview,
     OrganizationMembership,
     ReviewAction,
+    Topic,
 )
 
 
@@ -61,3 +67,72 @@ def open_conflict(draft):
         )
         .exists()
     )
+
+
+async def withdraw_entries(
+    session: AsyncSession, draft: KnowledgeDraft, now: datetime
+) -> list[int]:
+    """Take the draft's published entries out of use and clear what pointed at them."""
+    withdrawn = list(
+        await session.scalars(
+            update(KnowledgeEntry)
+            .where(
+                KnowledgeEntry.organization_id == draft.organization_id,
+                KnowledgeEntry.status != EntryStatus.WITHDRAWN,
+                KnowledgeEntry.approved_review_id.in_(
+                    select(KnowledgeReview.id).where(
+                        KnowledgeReview.organization_id == draft.organization_id,
+                        KnowledgeReview.draft_id == draft.id,
+                    )
+                ),
+            )
+            .values(status=EntryStatus.WITHDRAWN)
+            .returning(KnowledgeEntry.id)
+        )
+    )
+    if withdrawn:
+        await resolve_conflicts(
+            session,
+            draft.organization_id,
+            KnowledgeConflict.other_entry_id.in_(withdrawn),
+            now,
+        )
+        await session.execute(
+            delete(KnowledgeDraftEntryMatch).where(
+                KnowledgeDraftEntryMatch.organization_id == draft.organization_id,
+                KnowledgeDraftEntryMatch.entry_id.in_(withdrawn),
+            )
+        )
+    return withdrawn
+
+
+async def resolve_conflicts(
+    session: AsyncSession, organization_id: int, condition, now: datetime
+) -> None:
+    """Close the open conflicts matching `condition` and settle their topics."""
+    resolved_drafts = set(
+        await session.scalars(
+            update(KnowledgeConflict)
+            .where(
+                KnowledgeConflict.organization_id == organization_id,
+                KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
+                condition,
+            )
+            .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
+            .returning(KnowledgeConflict.draft_id)
+        )
+    )
+    # The same rule as resolving a conflict by hand: a topic stops being
+    # disputed once its last open conflict is resolved.
+    for topic in await session.scalars(
+        select(Topic).where(
+            Topic.organization_id == organization_id,
+            Topic.id.in_(
+                select(KnowledgeDraft.topic_id).where(
+                    KnowledgeDraft.organization_id == organization_id,
+                    KnowledgeDraft.id.in_(resolved_drafts),
+                )
+            ),
+        )
+    ):
+        await settle_topic_dispute(session, topic)

@@ -7,6 +7,7 @@ from ml.versions import digest
 
 from backend.data.masking import mask_text
 from backend.data.value_claims import statement_claims, subject
+from backend.entities.answer_changes import DEFAULT_CHANGES, ChangeSettings
 from backend.entities.inferred_knowledge import AgreementSettings, Claim, learn
 from backend.entities.knowledge_import import CONSENSUS_PREFIX, PROMO_PREFIX
 from backend.interface_adapters.abcd.draft_matches import promo_exchange
@@ -60,6 +61,7 @@ def _exchanges(conversations, questions):
                     str(days),
                     subject(PROMO_TOPIC),
                     f"Standard promo codes typically last {days} days.",
+                    call.get("started_at"),
                 ),
                 call,
                 question,
@@ -84,6 +86,7 @@ def _exchanges(conversations, questions):
                         claim.value,
                         claim.subject | subject(prompt["text"]),
                         claim.quote,
+                        call.get("started_at"),
                     ),
                     call,
                     prompt,
@@ -92,8 +95,18 @@ def _exchanges(conversations, questions):
 
 
 def draft_candidates(
-    organization, conversations, settings: AgreementSettings, questions=()
+    organization,
+    conversations,
+    settings: AgreementSettings,
+    questions=(),
+    changes: ChangeSettings = DEFAULT_CHANGES,
 ):
+    """Draft the answers calls agree on, from the calls since each answer changed.
+
+    A conversation's optional ``started_at`` puts the calls in order. A draft
+    gets ``changed_at`` when its answer only won after an earlier one dropped
+    out.
+    """
     evidence = defaultdict(list)
     for claim, call, question, answer in _exchanges(conversations, questions):
         evidence[claim.scope, claim.value, claim.subject].append(
@@ -102,6 +115,8 @@ def draft_candidates(
     drafts, conflicts = [], []
     claims = [row[0] for rows in evidence.values() for row in rows]
     for topic in learn(claims, settings):
+        # Calls from before the answer last changed don't count any more.
+        topic, changed_at = topic.since_change(changes)
         state = topic.decide(settings)
         if state == "undecided":
             continue
@@ -117,7 +132,7 @@ def draft_candidates(
         for value, words in topic.members:
             for claim, call, question, answer in evidence[topic.scope, value, words]:
                 # Calls with contradictory values do not support either draft.
-                if topic.values_by_call[claim.call_id] == {value}:
+                if topic.values_by_call.get(claim.call_id) == {value}:
                     variants[value].append((call, question, answer, claim.quote))
         topic_name = category
         if category == UNCLASSIFIED:
@@ -157,6 +172,8 @@ def draft_candidates(
             # Preserve the demo's existing automatic publication scope.
             if promo and state == "candidate":
                 draft["agreement"] = (support, len(topic.values_by_call))
+            if state == "candidate" and changed_at is not None:
+                draft["changed_at"] = changed_at.isoformat()
             candidates.append(draft)
         drafts.extend(candidates)
         for left, right in combinations(candidates, 2):

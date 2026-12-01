@@ -64,6 +64,18 @@ class PossibleConflict(ApiModel):
     other_entry_id: str | None
 
 
+class KnowledgeUpdateNotice(ApiModel):
+    """An answer this one replaced automatically, until a Manager reviews it."""
+
+    replaced_draft_id: str
+    replaced_title: str
+    replaced_answer: str
+    # The first call that still counted once the answer changed.
+    calls_changed_at: str
+    support: int
+    total: int
+
+
 class EntryMatch(ApiModel):
     entry_id: str
     kind: str
@@ -88,6 +100,7 @@ class KnowledgeDraft(KnowledgeEntry):
     existing_matches: list[EntryMatch]
     # The pipeline's own reading of its references; a hint, not a verification.
     ml_verification: str | None
+    update: KnowledgeUpdateNotice | None = None
 
 
 class KnowledgeReviewDetail(ApiModel):
@@ -119,3 +132,7 @@ class KnowledgeDecisionInput(ApiModel):
     verified_reference_url: str | None = Field(default=None, max_length=2000)
     reason: str | None = Field(default=None, max_length=4000)
     authored_policy_version: str | None = Field(default=None, max_length=100)
+
+
+class UpdateReviewInput(ApiModel):
+    version: str = Field(min_length=1, max_length=100)

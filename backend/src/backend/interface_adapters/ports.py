@@ -32,6 +32,7 @@ from backend.schemas.knowledge_review import (
     KnowledgeDraft,
     KnowledgeQueueCounts,
     KnowledgeReviewDetail,
+    UpdateReviewInput,
 )
 from backend.schemas.progress import AgentProgress
 from backend.schemas.reviews import (
@@ -202,6 +203,15 @@ class KnowledgeReviewProvider(Protocol):
         draft_id: str,
         outcome: str,
         decision: KnowledgeDecisionInput,
+    ) -> KnowledgeDraft: ...
+
+    async def review_update(
+        self,
+        organization_id: str,
+        user_id: str,
+        draft_id: str,
+        choice: str,
+        body: UpdateReviewInput,
     ) -> KnowledgeDraft: ...
 
 

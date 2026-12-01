@@ -19,7 +19,11 @@ const tabForStatus = {
 } as const satisfies Record<KnowledgeEntry['status'], QueueTab>
 
 export function queueTabFor(entry: KnowledgeDraft): QueueTab {
-  return entry.status === 'draft' && entry.possibleConflicts?.length ? 'flagged' : tabForStatus[entry.status]
+  // A draft with a possible conflict, or an answer that replaced an older one
+  // and hasn't been kept or reverted yet, needs a Manager's attention.
+  if (entry.status === 'draft' && entry.possibleConflicts?.length) return 'flagged'
+  if (entry.status === 'approved' && entry.update) return 'flagged'
+  return tabForStatus[entry.status]
 }
 
 export function isQueueTab(value: string | null): value is QueueTab {
