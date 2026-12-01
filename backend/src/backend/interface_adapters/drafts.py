@@ -109,6 +109,10 @@ def draft_candidates(
         promo = category == PROMO_TOPIC
         candidates = []
         votes = topic.votes()
+        # Once most calls agree, only their answer becomes a draft. On a real
+        # split the other answers do too, so a Manager can pick between them.
+        if state == "candidate":
+            votes = votes[:1]
         variants = defaultdict(list)
         for value, words in topic.members:
             for claim, call, question, answer in evidence[topic.scope, value, words]:
@@ -122,12 +126,8 @@ def draft_candidates(
                 for rows in variants.values()
                 for _, prompt, _, _ in rows
             )
-        for rank, (value, support) in enumerate(votes):
-            if (
-                not promo
-                and support < settings.conflict_calls
-                and (state == "conflict" or rank > 0)
-            ):
+        for value, support in votes:
+            if not promo and state == "conflict" and support < settings.conflict_calls:
                 continue
             snippets = variants[value]
             question = min(
@@ -155,7 +155,7 @@ def draft_candidates(
                 }
                 draft[role + "_passages"] = [passages[k] for k in sorted(passages)]
             # Preserve the demo's existing automatic publication scope.
-            if promo and state == "candidate" and rank == 0:
+            if promo and state == "candidate":
                 draft["agreement"] = (support, len(topic.values_by_call))
             candidates.append(draft)
         drafts.extend(candidates)

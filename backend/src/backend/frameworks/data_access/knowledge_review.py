@@ -407,6 +407,13 @@ class KnowledgeTransaction:
                 )
         else:
             draft.status = DraftStatus.REJECTED
+            # A rejected answer can't contradict anything, so its conflicts
+            # stop blocking the other side.
+            await self._resolve_conflicts(
+                (KnowledgeConflict.draft_id == draft.id)
+                | (KnowledgeConflict.other_draft_id == draft.id),
+                utc_now(),
+            )
             session.add(
                 KnowledgeReview(
                     organization_id=draft.organization_id,
@@ -438,32 +445,9 @@ class KnowledgeTransaction:
             )
         )
         if withdrawn:
-            resolved_drafts = set(
-                await session.scalars(
-                    update(KnowledgeConflict)
-                    .where(
-                        KnowledgeConflict.organization_id == draft.organization_id,
-                        KnowledgeConflict.other_entry_id.in_(withdrawn),
-                        KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-                    )
-                    .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
-                    .returning(KnowledgeConflict.draft_id)
-                )
+            await self._resolve_conflicts(
+                KnowledgeConflict.other_entry_id.in_(withdrawn), now
             )
-            # The same rule as resolving a conflict by hand: a topic stops being
-            # disputed once its last open conflict is resolved.
-            for topic in await session.scalars(
-                select(Topic).where(
-                    Topic.organization_id == draft.organization_id,
-                    Topic.id.in_(
-                        select(KnowledgeDraft.topic_id).where(
-                            KnowledgeDraft.organization_id == draft.organization_id,
-                            KnowledgeDraft.id.in_(resolved_drafts),
-                        )
-                    ),
-                )
-            ):
-                await settle_topic_dispute(session, topic)
             await session.execute(
                 delete(KnowledgeDraftEntryMatch).where(
                     KnowledgeDraftEntryMatch.organization_id == draft.organization_id,
@@ -480,6 +464,36 @@ class KnowledgeTransaction:
                 action=ReviewAction.UNAPPROVED,
             )
         )
+
+    async def _resolve_conflicts(self, condition, now):
+        """Close the open conflicts matching `condition` and settle their topics."""
+        session, organization_id = self.session, self.draft.organization_id
+        resolved_drafts = set(
+            await session.scalars(
+                update(KnowledgeConflict)
+                .where(
+                    KnowledgeConflict.organization_id == organization_id,
+                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
+                    condition,
+                )
+                .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
+                .returning(KnowledgeConflict.draft_id)
+            )
+        )
+        # The same rule as resolving a conflict by hand: a topic stops being
+        # disputed once its last open conflict is resolved.
+        for topic in await session.scalars(
+            select(Topic).where(
+                Topic.organization_id == organization_id,
+                Topic.id.in_(
+                    select(KnowledgeDraft.topic_id).where(
+                        KnowledgeDraft.organization_id == organization_id,
+                        KnowledgeDraft.id.in_(resolved_drafts),
+                    )
+                ),
+            )
+        ):
+            await settle_topic_dispute(session, topic)
 
 
 __all__ = ["KnowledgeDecisionRejected", "_decision", "draft_schema", "draft_version"]
