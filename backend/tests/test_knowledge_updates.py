@@ -105,3 +105,24 @@ async def test_importing_again_doesnt_flag_the_same_change_twice(session, data):
     await run_import(session)
     await run_import(session)
     assert len((await session.scalars(select(KnowledgeUpdate))).all()) == 1
+
+
+async def test_an_answer_can_come_back_after_being_replaced(session, data):  # noqa: F811
+    await add_dated_calls(session, data, [7] * 30, first=90000)
+    await run_import(session)
+    await add_dated_calls(session, data, [30] * 20, first=91000, hour=30)
+    await run_import(session)
+    await add_dated_calls(session, data, [7] * 30, first=92000, hour=50)
+    await run_import(session)
+
+    drafts = await stored_drafts(session)
+    assert drafts[VERIFIED_PROMO_KEY].status is DraftStatus.APPROVED
+    assert drafts[PROMO_PREFIX + "30"].status is DraftStatus.REJECTED
+    replaced = [
+        (flag.draft_id, flag.replaced_draft_id)
+        for flag in await session.scalars(
+            select(KnowledgeUpdate).order_by(KnowledgeUpdate.id)
+        )
+    ]
+    old, new = drafts[VERIFIED_PROMO_KEY].id, drafts[PROMO_PREFIX + "30"].id
+    assert replaced == [(new, old), (old, new)]

@@ -84,6 +84,13 @@ from backend.use_cases.knowledge import KnowledgeImportInteractor
 MANAGER_CHANGED_DRAFT = KnowledgeDraft.reviews.any(
     KnowledgeReview.action.in_((ReviewAction.EDITED, ReviewAction.UNAPPROVED))
 )
+# Rejected, but only by the System when a newer answer replaced it.
+REPLACED_DRAFT = (KnowledgeDraft.status == DraftStatus.REJECTED) & ~(
+    KnowledgeDraft.reviews.any(
+        (KnowledgeReview.action == ReviewAction.REJECTED)
+        & KnowledgeReview.reviewer_membership_id.is_not(None)
+    )
+)
 
 
 def _started_at(day: date | None, at: datetime | None) -> datetime | None:
@@ -300,6 +307,7 @@ class KnowledgeImportService:
                     select(
                         KnowledgeDraft,
                         MANAGER_CHANGED_DRAFT,
+                        REPLACED_DRAFT,
                     )
                     .where(
                         KnowledgeDraft.organization_id == organization.id,
@@ -314,12 +322,12 @@ class KnowledgeImportService:
                     .with_for_update()
                 )
             ).one_or_none()
-            existing, manager_changed = (
-                existing_row if existing_row is not None else (None, False)
+            existing, manager_changed, replaced = (
+                existing_row if existing_row is not None else (None, False, False)
             )
             if existing is not None and (
                 manager_changed
-                or existing.status is not DraftStatus.PENDING
+                or (existing.status is not DraftStatus.PENDING and not replaced)
                 or (
                     self.source_prefix == CONSENSUS_PREFIX
                     and not draft_id.startswith(CONSENSUS_PREFIX)
@@ -405,8 +413,15 @@ class KnowledgeImportService:
                 result.created += 1
             else:
                 row = existing
+                if replaced:
+                    # The calls are back to an answer the System replaced, so
+                    # it's a draft again and can be approved like any other.
+                    row.status = DraftStatus.PENDING
                 same = (
-                    all(getattr(row, key) == value for key, value in content.items())
+                    not replaced
+                    and all(
+                        getattr(row, key) == value for key, value in content.items()
+                    )
                     and self._passage_rows(row) == passage_rows
                     and sorted(c.id for c in row.supporting_conversations) == sources
                 )
