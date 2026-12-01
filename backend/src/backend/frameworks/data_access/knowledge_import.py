@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime, time
 from functools import partial
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -84,8 +84,9 @@ from backend.use_cases.knowledge import KnowledgeImportInteractor
 MANAGER_CHANGED_DRAFT = KnowledgeDraft.reviews.any(
     KnowledgeReview.action.in_((ReviewAction.EDITED, ReviewAction.UNAPPROVED))
 )
-# Rejected, but only by the System when a newer answer replaced it.
-REPLACED_DRAFT = (KnowledgeDraft.status == DraftStatus.REJECTED) & ~(
+# Rejected, but only ever by the System, never by a Manager. Such a draft can
+# come back if the calls suggest it again.
+SYSTEM_REJECTED_DRAFT = (KnowledgeDraft.status == DraftStatus.REJECTED) & ~(
     KnowledgeDraft.reviews.any(
         (KnowledgeReview.action == ReviewAction.REJECTED)
         & KnowledgeReview.reviewer_membership_id.is_not(None)
@@ -123,6 +124,9 @@ class KnowledgeImportService:
     now: Callable[[], datetime] = utc_now
     generate: Callable[[str, list[dict]], dict] | None = None
     source_prefix: str | None = None
+    # Draft keys this pipeline owns. Pending drafts under them that it stops
+    # suggesting are closed. Empty means drafts are never closed.
+    draft_prefixes: tuple[str, ...] = ()
     # Set to turn on automatic approval of facts the calls agree on.
     auto_approval: AgreementSettings | None = None
 
@@ -202,16 +206,57 @@ class KnowledgeImportService:
                 raise ImportRejectedError(
                     "The pipeline output has a value of the wrong type."
                 ) from error
-            if approver_id is not None and self.auto_approval is not None:
-                membership = await load_membership(
-                    session, organization_id, approver_id
-                )
-                if membership and membership.can_approve_knowledge:
+            membership = approver_id and await load_membership(
+                session, organization_id, approver_id
+            )
+            if membership and membership.can_approve_knowledge:
+                if self.draft_prefixes:
+                    await self._close_unsuggested(
+                        session, organization, membership, output["drafts"]
+                    )
+                if self.auto_approval is not None:
                     await self._auto_approve(
                         session, membership, stored, output["drafts"]
                     )
             await session.commit()
             return result
+
+    async def _close_unsuggested(self, session, organization, membership, drafts):
+        """Close pending drafts this pipeline no longer suggests.
+
+        Otherwise an answer the calls moved away from would wait in the queue
+        forever. Drafts a Manager edited are left alone. The System rejects the
+        rest, so they come back if the calls suggest them again.
+        """
+        suggested = [draft["draft_id"] for draft in drafts]
+        now = self.now()
+        for draft in await session.scalars(
+            select(KnowledgeDraft)
+            .where(
+                KnowledgeDraft.organization_id == organization.id,
+                KnowledgeDraft.status == DraftStatus.PENDING,
+                or_(
+                    *(
+                        KnowledgeDraft.source_key.startswith(prefix)
+                        for prefix in self.draft_prefixes
+                    )
+                ),
+                KnowledgeDraft.source_key.not_in(suggested),
+                ~MANAGER_CHANGED_DRAFT,
+            )
+            .with_for_update()
+        ):
+            draft.status = DraftStatus.REJECTED
+            draft.updated_at = now
+            session.add(
+                KnowledgeReview(
+                    organization_id=organization.id,
+                    draft=draft,
+                    initiated_by_membership_id=membership.id,
+                    action=ReviewAction.REJECTED,
+                    note="Closed automatically: the calls no longer suggest this answer.",
+                )
+            )
 
     async def _auto_approve(self, session, membership, stored, drafts):
         for item in drafts:
@@ -307,7 +352,7 @@ class KnowledgeImportService:
                     select(
                         KnowledgeDraft,
                         MANAGER_CHANGED_DRAFT,
-                        REPLACED_DRAFT,
+                        SYSTEM_REJECTED_DRAFT,
                     )
                     .where(
                         KnowledgeDraft.organization_id == organization.id,
