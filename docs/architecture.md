@@ -159,9 +159,15 @@ flowchart LR
 - Analysis and knowledge extraction remain optional injected capabilities. The
   scorer and the draft generator are built by `scoring_setup.pilot_services` and
   passed in by `create_app()`, and only when the pilot is enabled.
-- Import guards cover `entities/`, `use_cases/`, ML helpers and presenters. They do
-  not cover the scorer modules in `interface_adapters/` yet, and they are not a claim
-  that every possible dynamic import or future dependency is proven safe.
+- Import guards cover `entities/`, `use_cases/`, ML helpers and presenters.
+  `test_adapter_boundaries.py` adds the adapter layer: adapters cannot import
+  `frameworks/`, only a listed set of modules may import `ml`, and the scorer's
+  `ml/metrics` helpers must stay free of I/O. The guards are not a claim that every
+  possible dynamic import or future dependency is proven safe.
+- The general check rules (outcomes, combining findings, recorded actions, policy
+  references) are in `entities/checks.py`. The ABCD wording that finds the evidence
+  is in `interface_adapters/abcd/`, except for a few patterns still in
+  `entities/fulfilment.py` and `entities/refund_amount.py`.
 
 ## Preserved behavior
 
