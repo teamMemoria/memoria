@@ -7,6 +7,8 @@ from ml.wording import quotation_context
 from backend.entities.fulfilment import REQUESTS, direct_text, matches_request
 from backend.interface_adapters.abcd.call_checks import ACKNOWLEDGE, closure, event
 
+# What a real answer to each kind of request sounds like. A question back to
+# the customer doesn't count as a response.
 RESPONSES = {
     "shipping": (
         r"\b(?:shipping|delivery) (?:fee|cost|date)\b.{0,30}\b(?:waiv\w*|refund\w*|chang\w*)\b"
@@ -31,6 +33,7 @@ RESPONSES = {
 
 
 def fulfilment_request(events, category):
+    """The first turn asking for this kind of request, ignoring quoted text."""
     for index, turn in enumerate(events):
         if matches_request(turn, category) and not quotation_context(events, index):
             return turn
@@ -38,6 +41,11 @@ def fulfilment_request(events, category):
 
 
 def fulfilment_workflow(events):
+    """Basic checks for a shipping, return or refund call.
+
+    Returns (category, checks, limitation), or None unless exactly one kind of
+    request got a matching Agent response.
+    """
     matches = []
     for category in REQUESTS:
         if (request := fulfilment_request(events, category)) is None:
@@ -84,6 +92,8 @@ def fulfilment_workflow(events):
             "The Agent acknowledged the issue in the exchange.",
             [request, acknowledgement],
         )
+    # "Nothing else" only closes the call if the customer didn't raise another
+    # request or question before saying it.
     if (closing := closure(events, response)) and not any(
         e["speaker"] == "customer"
         and request["turn_id"] < e["turn_id"] < closing[0]["turn_id"]

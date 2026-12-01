@@ -1,3 +1,8 @@
+// Vite plugin for `npm run demo`. It serves the team's 25 archived simulation
+// scorecards in place of live scores. The real backend still decides who can
+// see which conversation: every request is checked against its conversation
+// list first, and only matching cards are returned. Everything is read-only and
+// only answers requests from localhost. See frontend/README.md for setup.
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
@@ -17,6 +22,7 @@ function send(response: ServerResponse, status: number, body: unknown) {
   response.end(JSON.stringify(body))
 }
 
+// Fails at startup unless the file holds exactly the 25 expected scorecards.
 export function simulationWorkspace(file: string | undefined, apiTarget: string, narrationDirectory: string): Plugin {
   if (!file) throw new Error('Set MEMORIA_SIMULATION_FILE to the archived 25-call scorecards.')
   const cards = JSON.parse(readFileSync(file, 'utf8')) as CallReview[]

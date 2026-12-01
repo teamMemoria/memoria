@@ -1,3 +1,11 @@
+"""Archived scorecards for the hosted public demo.
+
+With MEMORIA_PUBLIC_DEMO and MEMORIA_SIMULATION_FILE set, the API only lists
+conversations that have one of the team's 25 frozen simulation scorecards and
+shows that card's scores. A card is matched to a conversation the viewer can
+already see by source ID and Agent name.
+"""
+
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
@@ -85,6 +93,12 @@ class DemoScorecards:
 
 
 class ArchivedReads:
+    """Puts the archive in front of the conversation, call and review reads.
+
+    bind() returns the app's providers with those reads swapped out. Archived
+    calls can't be decided on, and everything else goes to the real providers.
+    """
+
     def __init__(self, providers: Providers, archive: DemoScorecards):
         self.providers = providers
         self.archive = archive

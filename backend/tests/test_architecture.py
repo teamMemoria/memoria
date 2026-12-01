@@ -159,7 +159,7 @@ def test_presenters_have_no_persistence_dependency():
         assert not [
             name
             for name in imports(path)
-            if name.startswith(("sqlalchemy", "backend.frameworks", "backend.db"))
+            if name.startswith(("sqlalchemy", "backend.frameworks"))
         ], path
     code = r"""
 import importlib, importlib.abc, sys

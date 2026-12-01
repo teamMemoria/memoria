@@ -1,4 +1,9 @@
-"""Local evidence gates for Luna's unresolved-check proposals."""
+"""Local evidence gates for Luna's unresolved-check proposals.
+
+Luna proposes outcomes for checks the local rules left unresolved. A proposal
+is only used when one of the narrow checks below finds the same outcome from
+turns and references Luna also cited.
+"""
 
 import re
 
@@ -47,6 +52,7 @@ VALUE = re.compile(
 
 
 def _unquoted(events, position):
+    """The turn isn't quoting or repeating something someone else said."""
     return not quotation_context(events, position) and not any(
         mark in events[position]["text"] for mark in '"“”'
     )
@@ -57,6 +63,11 @@ def _topics(turn):
 
 
 def _anchored_acknowledgement(events):
+    """An Agent acknowledgement within three turns of a customer's request.
+
+    Skipped entirely if the Agent was dismissive anywhere in the call. A new
+    question or correction from the customer before the reply ends the search.
+    """
     if any(t["speaker"] == "agent" and DISMISSIVE.search(t["text"]) for t in events):
         return
     for pos, turn in enumerate(events):
@@ -205,6 +216,11 @@ def _pending_delivery_step(events):
 
 
 def _verified_records(conversation):
+    """Claims of completed work or amounts that the action records back up.
+
+    Only used when the call has one such claim, so there's no doubt which
+    record goes with which statement.
+    """
     events = conversation["events"]
     claimed = {
         t["turn_id"]
@@ -336,6 +352,8 @@ def verified_followup(request, rows, reply, references, local_policy_checks, cit
             (rule, outcome, reason, [cite(t) for t in turns])
             for rule, outcome, reason, turns in checks
         )
+    # Luna has to give the same outcome, cite every turn the local check used,
+    # and cite the same sources. Procedure and fact checks also need a source.
     accepted = {}
     for rule, outcome, reason, citations in proven:
         pick = picks.get(rule)
