@@ -8,7 +8,7 @@ are never shown to agents: the approved-knowledge routes read
 import json
 from collections import defaultdict
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -36,20 +36,18 @@ from backend.frameworks.data_access.database import (
 from backend.frameworks.data_access.knowledge_approval import (
     approve_draft,
     open_conflict,
+    resolve_conflicts,
+    withdraw_entries,
 )
-from backend.frameworks.data_access.knowledge_health import settle_topic_dispute
 from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     DraftStatus,
-    EntryStatus,
     KnowledgeConflict,
     KnowledgeDraft,
     KnowledgeDraftEntryMatch,
-    KnowledgeEntry,
     KnowledgeReview,
     OrganizationMembership,
     ReviewAction,
-    Topic,
     knowledge_draft_conversations,
 )
 from backend.interface_adapters.ports import RecordNotFoundError
@@ -411,7 +409,9 @@ class KnowledgeTransaction:
             draft.status = DraftStatus.REJECTED
             # A rejected answer can't contradict anything, so its conflicts
             # stop blocking the other side.
-            await self._resolve_conflicts(
+            await resolve_conflicts(
+                session,
+                draft.organization_id,
                 (KnowledgeConflict.draft_id == draft.id)
                 | (KnowledgeConflict.other_draft_id == draft.id),
                 utc_now(),
@@ -429,33 +429,7 @@ class KnowledgeTransaction:
     async def withdraw(self):
         session, draft, membership = self.session, self.draft, self.membership
         now = utc_now()
-        withdrawn = list(
-            await session.scalars(
-                update(KnowledgeEntry)
-                .where(
-                    KnowledgeEntry.organization_id == draft.organization_id,
-                    KnowledgeEntry.status != EntryStatus.WITHDRAWN,
-                    KnowledgeEntry.approved_review_id.in_(
-                        select(KnowledgeReview.id).where(
-                            KnowledgeReview.organization_id == draft.organization_id,
-                            KnowledgeReview.draft_id == draft.id,
-                        )
-                    ),
-                )
-                .values(status=EntryStatus.WITHDRAWN)
-                .returning(KnowledgeEntry.id)
-            )
-        )
-        if withdrawn:
-            await self._resolve_conflicts(
-                KnowledgeConflict.other_entry_id.in_(withdrawn), now
-            )
-            await session.execute(
-                delete(KnowledgeDraftEntryMatch).where(
-                    KnowledgeDraftEntryMatch.organization_id == draft.organization_id,
-                    KnowledgeDraftEntryMatch.entry_id.in_(withdrawn),
-                )
-            )
+        await withdraw_entries(session, draft, now)
         draft.status = DraftStatus.PENDING
         draft.updated_at = now
         session.add(
@@ -466,36 +440,6 @@ class KnowledgeTransaction:
                 action=ReviewAction.UNAPPROVED,
             )
         )
-
-    async def _resolve_conflicts(self, condition, now):
-        """Close the open conflicts matching `condition` and settle their topics."""
-        session, organization_id = self.session, self.draft.organization_id
-        resolved_drafts = set(
-            await session.scalars(
-                update(KnowledgeConflict)
-                .where(
-                    KnowledgeConflict.organization_id == organization_id,
-                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-                    condition,
-                )
-                .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
-                .returning(KnowledgeConflict.draft_id)
-            )
-        )
-        # The same rule as resolving a conflict by hand: a topic stops being
-        # disputed once its last open conflict is resolved.
-        for topic in await session.scalars(
-            select(Topic).where(
-                Topic.organization_id == organization_id,
-                Topic.id.in_(
-                    select(KnowledgeDraft.topic_id).where(
-                        KnowledgeDraft.organization_id == organization_id,
-                        KnowledgeDraft.id.in_(resolved_drafts),
-                    )
-                ),
-            )
-        ):
-            await settle_topic_dispute(session, topic)
 
 
 __all__ = ["KnowledgeDecisionRejected", "_decision", "draft_schema", "draft_version"]
