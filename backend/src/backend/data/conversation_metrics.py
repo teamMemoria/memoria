@@ -1,3 +1,9 @@
+"""Per-call metrics worked out when conversations are imported.
+
+Every call gets word counts and talk share. HarperValley voice calls also get
+timing and ASR word error rate, and ABCD chats get their action counts.
+"""
+
 from __future__ import annotations
 
 import re
@@ -55,6 +61,12 @@ def _edit_distance(reference: list[str], hypothesis: list[str]) -> int:
 
 
 def _voice_metrics(turns: list[dict[str, Any]]) -> dict[str, int | float | None]:
+    """Timing and ASR metrics for a voice call.
+
+    Speaking time needs a duration on every Agent and customer turn, and
+    elapsed time also needs every start time. Otherwise they're None rather
+    than a guess. WER covers the turns that have both the text and ASR text.
+    """
     spoken_turns = [
         turn for turn in turns if turn.get("speaker") in {"agent", "customer"}
     ]
