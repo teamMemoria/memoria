@@ -1,3 +1,5 @@
+"""The approved knowledge an Agent can read."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
