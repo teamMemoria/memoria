@@ -39,6 +39,7 @@ from backend.frameworks.data_access.knowledge_approval import (
     resolve_conflicts,
     withdraw_entries,
 )
+from backend.frameworks.data_access.knowledge_updates import UpdateReview
 from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     DraftStatus,
@@ -64,7 +65,7 @@ from backend.schemas.knowledge_review import (
     KnowledgeReviewDetail,
 )
 from backend.schemas.knowledge_review import KnowledgeDraft as KnowledgeDraftSchema
-from backend.use_cases.knowledge import KnowledgeInteractor
+from backend.use_cases.knowledge import KnowledgeInteractor, KnowledgeUpdateInteractor
 
 STATUS_NAMES = {
     DraftStatus.PENDING: "draft",
@@ -325,6 +326,14 @@ class DatabaseKnowledgeReviewProvider:
                 ),
                 tx,
             )
+            return await self._commit_detail(tx)
+
+    @unavailable_on_database_error
+    async def review_update(self, organization_id, user_id, draft_id, choice, body):
+        async with self._sessions() as session:
+            tx = await self._locked_draft(session, organization_id, user_id, draft_id)
+            review = await UpdateReview.load(session, tx.draft, tx.membership)
+            await KnowledgeUpdateInteractor().execute(choice, body.version, review)
             return await self._commit_detail(tx)
 
     async def _commit_detail(self, tx):

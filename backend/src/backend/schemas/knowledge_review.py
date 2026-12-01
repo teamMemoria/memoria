@@ -132,3 +132,7 @@ class KnowledgeDecisionInput(ApiModel):
     verified_reference_url: str | None = Field(default=None, max_length=2000)
     reason: str | None = Field(default=None, max_length=4000)
     authored_policy_version: str | None = Field(default=None, max_length=100)
+
+
+class UpdateReviewInput(ApiModel):
+    version: str = Field(min_length=1, max_length=100)

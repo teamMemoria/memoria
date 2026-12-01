@@ -160,3 +160,62 @@ async def test_managers_see_what_an_answer_replaced(session, data):  # noqa: F81
     assert decision["managerName"] == "System"
     assert decision["reason"].startswith("Replaced automatically: since Jan")
     assert replaced.json()["entry"]["update"] is None
+
+
+async def review(client, draft, choice, version=None):
+    path = f"/api/manager/knowledge/drafts/{draft.id}"
+    if version is None:
+        version = (await client.get(path, headers=APPROVER)).json()["entry"]["version"]
+    return await client.post(
+        f"{path}/update/{choice}", headers=APPROVER, json={"version": version}
+    )
+
+
+async def test_keeping_an_update_clears_the_flag(session, data):  # noqa: F811
+    drafts = await replace_7_with_30(session, data)
+    new = drafts[PROMO_PREFIX + "30"]
+    async with pilot_client(session, SETTINGS) as client:
+        kept = await review(client, new, "keep")
+        again = await review(client, new, "keep")
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["status"] == "approved"
+    assert kept.json()["update"] is None
+    assert again.status_code == 409
+
+    [flag] = await session.scalars(select(KnowledgeUpdate))
+    await session.refresh(flag)
+    assert flag.status is UpdateStatus.KEPT
+    assert flag.reviewer_membership_id is not None
+
+
+async def test_reverting_brings_the_old_answer_back_for_good(session, data):  # noqa: F811
+    drafts = await replace_7_with_30(session, data)
+    old, new = drafts[VERIFIED_PROMO_KEY], drafts[PROMO_PREFIX + "30"]
+    async with pilot_client(session, SETTINGS) as client:
+        reverted = await review(client, new, "revert")
+    assert reverted.status_code == 200, reverted.text
+    assert reverted.json()["status"] == "rejected"
+    assert reverted.json()["decision"]["reason"] == "Reverted the automatic update."
+
+    # Another import doesn't undo the Manager's choice.
+    await run_import(session)
+    drafts = await stored_drafts(session)
+    assert drafts[VERIFIED_PROMO_KEY].status is DraftStatus.APPROVED
+    assert drafts[PROMO_PREFIX + "30"].status is DraftStatus.REJECTED
+    entries = await session.scalars(
+        select(KnowledgeEntry).where(KnowledgeEntry.status == EntryStatus.APPROVED)
+    )
+    promo = [e.answer_text for e in entries if "promo" in e.answer_text]
+    assert promo == [old.answer_text]
+    [flag] = await session.scalars(select(KnowledgeUpdate))
+    assert flag.status is UpdateStatus.REVERTED
+
+
+async def test_an_update_cant_be_reviewed_from_a_stale_page(session, data):  # noqa: F811
+    drafts = await replace_7_with_30(session, data)
+    async with pilot_client(session, SETTINGS) as client:
+        stale = await review(client, drafts[PROMO_PREFIX + "30"], "revert", "sha256:x")
+        none = await review(client, drafts[VERIFIED_PROMO_KEY], "keep")
+    assert stale.status_code == 409
+    # The old answer has no update of its own to review.
+    assert none.status_code == 409
