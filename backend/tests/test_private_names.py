@@ -9,13 +9,6 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1] / "src/backend"
 
-# Waiting on #211, which moves ml/metrics/followup_task.py into the ml package.
-# Rename ``_masked`` there and empty this set once it merges.
-KNOWN = {
-    ("interface_adapters/policy_evidence.py", "_masked"),
-    ("interface_adapters/policy_review.py", "_masked"),
-}
-
 
 def private_imports(path: Path):
     for node in ast.walk(ast.parse(path.read_text())):
@@ -33,7 +26,7 @@ def test_app_modules_do_not_import_private_names():
         for path in BACKEND.rglob("*.py")
         for name in private_imports(path)
     }
-    assert found <= KNOWN, sorted(found - KNOWN)
+    assert not found, sorted(found)
 
 
 def test_the_check_sees_private_imports(tmp_path):

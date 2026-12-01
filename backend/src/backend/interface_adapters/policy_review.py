@@ -1,6 +1,6 @@
 """Give Luna versioned evidence, then validate its proposals and calculate scores locally."""
 
-from ml.metrics.followup_task import _masked
+from ml.metrics.followup_task import masked
 from ml.metrics.luna import array_schema, enum_schema, known_ids, object_schema
 from ml.metrics.prepare import digest
 
@@ -165,13 +165,11 @@ class PolicyScoring(TemplatePilot):
                     "scope": POLICY_TOPICS.get(
                         ref["draft_source_key"], ("product", "faq-search")
                     ),
-                    "verified_quote": _masked(ref["verification"]["quote"]),
+                    "verified_quote": masked(ref["verification"]["quote"]),
                 }
                 for ref in policies.values()
             ],
-            "events": [
-                [t["turn_id"], t["speaker"], _masked(t["text"])] for t in events
-            ],
+            "events": [[t["turn_id"], t["speaker"], masked(t["text"])] for t in events],
         }
         reference_ids = [f"policy:{ref}" for ref in policies]
         outcome = object_schema(
@@ -379,7 +377,7 @@ class PolicyScoring(TemplatePilot):
         metric = self.templates[rule]["metric"]
         outcome = first["outcome"]
         speakers = {t["speaker"] for t in turns}
-        explanation = _masked(first["reason"].strip())
+        explanation = masked(first["reason"].strip())
         cites = [self._conversation_citation(request, t) for t in turns]
 
         if outcome == "unresolved" and second["outcome"] == "unresolved":

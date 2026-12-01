@@ -2,7 +2,7 @@
 
 import re
 
-from ml.metrics.followup_task import _masked
+from ml.metrics.followup_task import masked
 from ml.metrics.luna import array_schema, enum_schema, object_schema
 from ml.metrics.prepare import digest
 from ml.wording import quotation_context
@@ -79,12 +79,12 @@ def review_task(request, category, anchors, candidates, policies, templates):
         "policies": {
             ref: {
                 "title": policies[ref]["title"],
-                "excerpt": _masked(policies[ref]["verification"]["quote"]),
+                "excerpt": masked(policies[ref]["verification"]["quote"]),
             }
             for ref in sorted(ids)
         },
         "turns": [
-            {"turn": t["turn_id"], "speaker": t["speaker"], "text": _masked(t["text"])}
+            {"turn": t["turn_id"], "speaker": t["speaker"], "text": masked(t["text"])}
             for t in request.conversation["events"]
         ],
     }
@@ -130,7 +130,7 @@ def verify(request, proof, candidate, anchors, policies):
     policy_line = proof["policy_line"]
     if (
         proof["outcome"] != candidate["outcome"]
-        or policy_line not in _masked(ref["verification"]["quote"]).splitlines()
+        or policy_line not in masked(ref["verification"]["quote"]).splitlines()
         or not _text(policy_line)
         or not _text(proof["reason"])
     ):
@@ -148,7 +148,7 @@ def verify(request, proof, candidate, anchors, policies):
         event = events[index]
         if (
             event["speaker"] not in roles
-            or not _exact(excerpt["quote"], _masked(event["text"]))
+            or not _exact(excerpt["quote"], masked(event["text"]))
             or quotation_context(events, index)
         ):
             return None
@@ -223,7 +223,7 @@ def verify(request, proof, candidate, anchors, policies):
     cited = {event["turn_id"]: event for event in [root, *observations, *facts]}
     return (
         proof["outcome"],
-        _masked(proof["reason"]),
+        masked(proof["reason"]),
         [cited[k] for k in sorted(cited)],
         ref,
     )
