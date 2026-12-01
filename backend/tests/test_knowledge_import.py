@@ -646,9 +646,61 @@ async def test_a_fact_stuck_behind_a_minority_conflict_is_approved_on_reimport(
     assert await session.scalar(select(func.count(KnowledgeConflict.id))) == 0
     agreed = await draft_by_key(session, VERIFIED_PROMO_KEY)
     assert agreed.status is DraftStatus.APPROVED
-    # Drafts are never deleted by an import, so the old one waits for a Manager.
+    # The calls don't suggest the old minority answer any more, so it's closed.
     minority = await draft_by_key(session, PROMO_PREFIX + "30")
-    assert minority.status is DraftStatus.PENDING
+    assert minority.status is DraftStatus.REJECTED
+
+
+async def test_drafts_the_calls_stop_suggesting_are_closed(session, data):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    await add_promo_calls(session, data, [7] * 6 + [30] * 4)
+    async with pilot_client(session, settings) as client:
+        imports = "/api/manager/knowledge/imports"
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+        assert (await draft_by_key(session, PROMO_PREFIX + "30")).status is (
+            DraftStatus.PENDING
+        )
+        # Enough 7-day calls that 30 days isn't a real split any more.
+        await add_promo_calls(session, data, [7] * 20, first=91000)
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+    session.expunge_all()
+    closed = await draft_by_key(session, PROMO_PREFIX + "30")
+    assert closed.status is DraftStatus.REJECTED
+    [review] = await session.scalars(
+        select(KnowledgeReview).where(KnowledgeReview.draft_id == closed.id)
+    )
+    assert review.reviewer_membership_id is None
+    assert review.note.startswith("Closed automatically")
+    assert (await draft_by_key(session, VERIFIED_PROMO_KEY)).status is (
+        DraftStatus.APPROVED
+    )
+
+
+async def test_an_edited_draft_isnt_closed(session, data):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    await add_promo_calls(session, data, [7] * 6 + [30] * 4)
+    async with pilot_client(session, settings) as client:
+        imports = "/api/manager/knowledge/imports"
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+        edited = await draft_by_key(session, PROMO_PREFIX + "30")
+        entry = await entry_for(client, edited)
+        saved = await client.put(
+            f"/api/manager/knowledge/drafts/{edited.id}/content",
+            headers=APPROVER,
+            json={
+                "version": entry["version"],
+                "title": "Promo code expiry",
+                "question": "How long are promo codes valid?",
+                "guidance": "Standard promo codes last 30 days.",
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        await add_promo_calls(session, data, [7] * 20, first=91000)
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+    session.expunge_all()
+    assert (await draft_by_key(session, PROMO_PREFIX + "30")).status is (
+        DraftStatus.PENDING
+    )
 
 
 async def test_import_route_reports_refused_and_missing_pipelines(session, data):
