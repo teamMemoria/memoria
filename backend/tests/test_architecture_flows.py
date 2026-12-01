@@ -1,6 +1,7 @@
 """Complete persistent flows using only disposable, independently authored records."""
 
 from contextlib import asynccontextmanager
+from unittest.mock import patch
 
 import httpx
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from backend.core.config import Settings
 from backend.data.demo_profiles import load_profiles
 from backend.data.seed_demo_profiles import seed_demo_profiles
 from backend.data.seed_policies import seed_demo_policies
+from backend.frameworks.data_access import authored_policies, scoring_setup
 from backend.frameworks.data_access.authored_policies import (
     authored_answer,
     load_authored_catalogue,
@@ -25,10 +27,13 @@ from tests.database_seed import ALEX, MAYA, SAM, seed
 
 
 @asynccontextmanager
-async def running_app():
+async def running_app(*, layer2_template_pilot=False):
     app = create_app(
         settings=Settings(
-            app_env="test", data_source="database", database_url=TEST_DATABASE_URL
+            app_env="test",
+            data_source="database",
+            database_url=TEST_DATABASE_URL,
+            layer2_template_pilot=layer2_template_pilot,
         )
     )
     async with (
@@ -223,3 +228,39 @@ async def test_demo_policies_import_and_publish_to_agent_knowledge(committed_ses
         assert {entry["title"]: entry["paragraphs"] for entry in entries} == {
             title: [body] for title, body in expected.items()
         }
+
+
+async def test_app_loads_catalogues_once_before_review_queue_requests(
+    committed_sessions,
+):
+    profiles = load_profiles()
+    async with committed_sessions() as session, session.begin():
+        organization_id = await session.scalar(
+            select(Organization.id).where(Organization.slug == "default")
+        )
+        await seed_demo_profiles(session, organization_id, profiles)
+        assert await seed_demo_policies(session, "default") == 5
+
+    manager = {"X-Dev-User": profiles.manager_id, "X-Organization": "default"}
+    with (
+        patch.object(
+            authored_policies, "files", wraps=authored_policies.files
+        ) as policy,
+        patch.object(scoring_setup, "files", wraps=scoring_setup.files) as scoring,
+    ):
+        async with running_app(layer2_template_pilot=True) as client:
+            policy.assert_called_once_with("ml")
+            scoring.assert_called_once_with("ml")
+            for _ in range(2):
+                response = await client.get(
+                    "/api/manager/knowledge/drafts", headers=manager
+                )
+                assert response.status_code == 200, response.text
+                drafts = response.json()
+                assert len(drafts) == 5
+                assert all(
+                    draft["authoredPolicyVersion"].startswith("sha256:")
+                    for draft in drafts
+                )
+            policy.assert_called_once_with("ml")
+            scoring.assert_called_once_with("ml")

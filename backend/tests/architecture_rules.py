@@ -23,11 +23,8 @@ OUTER_MODULES = (
     "fastapi",
     "pydantic",
     "backend.schemas",
-    "backend.providers",
-    "backend.services",
     "backend.frameworks",
     "backend.interface_adapters",
-    "backend.db",
     "backend.core",
     "backend.data",
 )

@@ -619,6 +619,11 @@ class KnowledgeImportService:
                 return "entry", int(entry_id)
             return None
 
+        rejected = {
+            draft.id
+            for draft in stored.values()
+            if draft.status is DraftStatus.REJECTED
+        }
         current: set[str] = set()
         for conflict in conflicts:
             if not isinstance(conflict, dict) or not is_text(
@@ -637,6 +642,10 @@ class KnowledgeImportService:
                 or not is_text(conflict.get("explanation"))
             ):
                 result.skipped.append({"conflictId": key, "reason": "unresolved-side"})
+                continue
+            if rejected.intersection(drafts):
+                # A Manager already turned this answer down, so it can't
+                # block anything. Leaving it out also drops old open ones.
                 continue
             values = {
                 "kind": str(conflict.get("kind", "conflict"))[:30],

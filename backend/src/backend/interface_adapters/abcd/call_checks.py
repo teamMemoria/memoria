@@ -8,6 +8,8 @@ from ml.wording import quotation_context
 from backend.entities.checks import recorded_action
 from backend.interface_adapters.draft_examples import event
 
+# Workflow -> (customer request, Agent response, what the response shows, what
+# it can't show). The last part becomes the unresolved answer-support note.
 WORKFLOWS = {
     "website": (
         r"\b(?:website|site)\b.{0,45}\b(?:running|is|too)\b.{0,28}\bslow\b",
@@ -127,6 +129,12 @@ def closure(events, response):
 
 
 def _cancellation(events):
+    """A cancellation the customer takes back.
+
+    The Agent offers to cancel, the customer says cancel it, then says never
+    mind. The Agent has to ask "are you sure?" right after and get a yes, and
+    no cancellation can have been recorded.
+    """
     find = partial(event, events)
     matched = ordered_turns(
         events,
@@ -190,6 +198,7 @@ def _cancellation(events):
 
 
 def _site_followup(events, request, response, checks):
+    """For a slow website: the Website Team notice, and a tip that helped meanwhile."""
     find = partial(event, events)
     notification = find(
         "action", r"^the website team has been notified[.]$", after=response["turn_id"]
@@ -226,6 +235,8 @@ def _site_followup(events, request, response, checks):
     )
 
 
+# Records that look like a promised next step but don't prove it happened, so
+# they only ever make that check unresolved.
 FOLLOWUP_RECORDS = {
     "account": (
         "action",
@@ -249,6 +260,7 @@ FOLLOWUP_RECORDS = {
     ),
 }
 
+# Records that confirm the Agent's response actually worked.
 RESPONSE_RECORDS = {
     "account": (
         "customer",
@@ -289,6 +301,8 @@ def observed_workflow(events):
         response = find("agent", answer, after=request["turn_id"])
         if response is not None:
             matches.append((key, request, response, description, gap))
+    # Only score calls with exactly one recognised workflow. With two we can't
+    # tell which one the checks are about.
     cancellation = _cancellation(events)
     if len(matches) + bool(cancellation) != 1:
         return None
@@ -332,6 +346,8 @@ def observed_workflow(events):
     elif key in {"shipping", "payment", "pricing"} and (
         closing := closure(events, response)
     ):
+        # The customer said there was nothing else, so follow-ups and promises
+        # can be marked not applicable unless the call shows otherwise.
         other_questions = [
             turn
             for turn in events

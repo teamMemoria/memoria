@@ -5,12 +5,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import ml
 import pytest
 
 from tests.architecture_rules import violations
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend/src/backend"
+ML_PACKAGE = Path(ml.__file__).parent
 
 
 def imports(path):
@@ -123,7 +125,7 @@ def test_startup_without_optional_engines():
 import importlib.abc, sys
 class Block(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split('.')[0] in {'ml', 'openai', 'ollama', 'groq'}:
+        if fullname.startswith('ml.metrics') or fullname.split('.')[0] in {'openai', 'ollama', 'groq'}:
             raise RuntimeError(fullname)
 sys.meta_path.insert(0, Block())
 from backend.main import create_app
@@ -135,13 +137,8 @@ assert app.openapi()['paths']['/api/manager/knowledge/drafts/{draft_id}/approve'
 
 
 def test_ml_helpers_have_no_io_dependencies():
-    for path in [
-        *(ROOT / "ml").glob("*.py"),
-        ROOT / "ml/metrics/score.py",
-    ]:
-        if path.name.startswith("test_") or path.name == "generate_narration.py":
-            continue
-        module = ".".join(path.relative_to(ROOT).with_suffix("").parts)
+    for path in [*ML_PACKAGE.glob("*.py"), ML_PACKAGE / "metrics/score.py"]:
+        module = ".".join(path.relative_to(ML_PACKAGE.parent).with_suffix("").parts)
         assert not violations(path.read_text(), module, layer="ml"), path
 
 
@@ -162,7 +159,7 @@ def test_presenters_have_no_persistence_dependency():
         assert not [
             name
             for name in imports(path)
-            if name.startswith(("sqlalchemy", "backend.frameworks", "backend.db"))
+            if name.startswith(("sqlalchemy", "backend.frameworks"))
         ], path
     code = r"""
 import importlib, importlib.abc, sys

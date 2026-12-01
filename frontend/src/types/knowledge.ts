@@ -75,7 +75,6 @@ export type KnowledgeDraftContent = {
 export interface KnowledgeReviewApi {
   // Transport capability, separate from the Manager permission returned by the server.
   decisionsAvailable?: boolean
-  generateDrafts?(managerId: string): Promise<{ created: number; skipped: unknown[] }>
   editDraft?(
     managerId: string,
     entryId: string,

@@ -109,7 +109,6 @@ export function createHttpApis(baseUrl = '', simulation = false) {
       request(user, `${callPath('manager', id)}/findings/${encodeURIComponent(findingId)}/decision`, decision, 'POST'),
   }
   const knowledgeReviewApi: KnowledgeReviewApi = {
-    generateDrafts: pilot ? (user) => request(user, '/api/manager/knowledge/imports', undefined, 'POST') : undefined,
     editDraft: (user, id, content) => request(user, `${draftPath(id)}/content`, content, 'PUT'),
     attachVerification: (user, id, reference) => request(user, `${draftPath(id)}/verification`, reference, 'PUT'),
     listForManager: (user) => request(user, '/api/manager/knowledge/drafts'),
