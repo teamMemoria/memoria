@@ -62,6 +62,7 @@ from backend.frameworks.data_access.knowledge_approval import (
     approve_draft,
     open_conflict,
 )
+from backend.frameworks.data_access.knowledge_updates import replace_answers
 from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     Conversation,
@@ -245,6 +246,15 @@ class KnowledgeImportService:
             entry.approved_review.note = (
                 f"Automatically approved: {support}/{total} calls agreed."
             )
+            if replaced:
+                await replace_answers(
+                    session,
+                    membership,
+                    draft,
+                    replaced,
+                    datetime.fromisoformat(item["changed_at"]),
+                    (support, total),
+                )
 
     async def _store_drafts(
         self,

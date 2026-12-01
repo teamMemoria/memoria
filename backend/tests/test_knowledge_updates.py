@@ -6,7 +6,15 @@ from sqlalchemy import select, update
 
 from backend.core.config import Settings
 from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
-from backend.frameworks.database.models import Conversation, DraftStatus, KnowledgeDraft
+from backend.frameworks.database.models import (
+    Conversation,
+    DraftStatus,
+    EntryStatus,
+    KnowledgeDraft,
+    KnowledgeEntry,
+    KnowledgeUpdate,
+    UpdateStatus,
+)
 from tests.test_knowledge_import import (  # noqa: F401 (data is a fixture)
     APPROVER,
     add_promo_calls,
@@ -61,3 +69,39 @@ async def test_an_approved_answer_isnt_doubled_up_without_a_change(session, data
     drafts = await stored_drafts(session)
     assert drafts[VERIFIED_PROMO_KEY].status is DraftStatus.APPROVED
     assert drafts[PROMO_PREFIX + "30"].status is DraftStatus.PENDING
+
+
+async def test_a_changed_answer_replaces_the_old_one_and_is_flagged(session, data):  # noqa: F811
+    await add_dated_calls(session, data, [7] * 30, first=90000)
+    await run_import(session)
+    assert (await stored_drafts(session))[VERIFIED_PROMO_KEY].status is (
+        DraftStatus.APPROVED
+    )
+
+    await add_dated_calls(session, data, [30] * 20, first=91000, hour=30)
+    await run_import(session)
+    drafts = await stored_drafts(session)
+    old, new = drafts[VERIFIED_PROMO_KEY], drafts[PROMO_PREFIX + "30"]
+    assert new.status is DraftStatus.APPROVED
+    assert old.status is DraftStatus.REJECTED
+
+    # Agents only see the new answer now.
+    entries = await session.scalars(
+        select(KnowledgeEntry).where(KnowledgeEntry.answer_text.contains("promo"))
+    )
+    in_use = [e.answer_text for e in entries if e.status is EntryStatus.APPROVED]
+    assert in_use == [new.answer_text]
+
+    [flag] = await session.scalars(select(KnowledgeUpdate))
+    assert (flag.draft_id, flag.replaced_draft_id) == (new.id, old.id)
+    assert flag.status is UpdateStatus.OPEN
+    assert flag.support == 20 and flag.calls_changed_at <= START + timedelta(hours=30)
+
+
+async def test_importing_again_doesnt_flag_the_same_change_twice(session, data):  # noqa: F811
+    await add_dated_calls(session, data, [7] * 30, first=90000)
+    await run_import(session)
+    await add_dated_calls(session, data, [30] * 20, first=91000, hour=30)
+    await run_import(session)
+    await run_import(session)
+    assert len((await session.scalars(select(KnowledgeUpdate))).all()) == 1
