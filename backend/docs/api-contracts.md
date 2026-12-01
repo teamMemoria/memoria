@@ -564,8 +564,9 @@ Both require `knowledge:approve`, operate only on pending drafts in the current
 organization, and return the updated draft. Wrong permissions return 403;
 other-organization/missing drafts 404; stale versions or repeated decisions 409.
 Approval additionally requires the matching independent verification reference
-and no blocking conflict/duplicate. Supporting Agent quotations do not verify a
-policy. Decisions record the reviewer and timestamp (plus URL/rejection reason).
+and no blocking conflict/duplicate. Rejecting a draft resolves its open conflicts,
+so when calls split between two answers, rejecting the wrong one lets the other
+be approved. Supporting Agent quotations do not verify a policy. Decisions record the reviewer and timestamp (plus URL/rejection reason).
 Approved entries are visible only to their assigned Agents; rejected/pending
 entries never enter Agent knowledge. Automated assessments remain separate.
 
