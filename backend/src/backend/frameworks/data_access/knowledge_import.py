@@ -37,13 +37,13 @@ from backend.entities.knowledge_import import (
     PASSAGE_SPEAKERS,
     PIPELINE_SCHEMA,
     TURN_ID,
+    CitedPassage,
     DraftSkippedError,
     ImportRejectedError,
     ImportResult,
     KnowledgePipelineAdapter,
     KnowledgePipelineUnavailableError,
     UnconfiguredKnowledgePipeline,
-    _Passage,
     check_output,
     cited_passages,
     is_text,
@@ -429,7 +429,7 @@ class KnowledgeImportService:
 
     @staticmethod
     def _check_passages(
-        passages: list[_Passage], conversations: dict[tuple[str, str], Conversation]
+        passages: list[CitedPassage], conversations: dict[tuple[str, str], Conversation]
     ) -> str | None:
         """Every passage must quote a stored turn of a stored conversation."""
         for passage in passages:
@@ -695,13 +695,13 @@ __all__ = [
     "PASSAGE_SPEAKERS",
     "PIPELINE_SCHEMA",
     "TURN_ID",
+    "CitedPassage",
     "DraftSkippedError",
     "ImportRejectedError",
     "ImportResult",
     "KnowledgePipelineAdapter",
     "KnowledgePipelineUnavailableError",
     "UnconfiguredKnowledgePipeline",
-    "_Passage",
     "check_output",
     "cited_passages",
     "is_text",

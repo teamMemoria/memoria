@@ -101,7 +101,7 @@ def check_output(organization_id: str, output: Any) -> None:
 
 
 @dataclass
-class _Passage:
+class CitedPassage:
     role: str
     conversation_key: tuple[str, str]
     turn_number: int
@@ -112,7 +112,7 @@ class _Passage:
     source_version: str
 
 
-def cited_passages(draft: dict[str, Any]) -> list[_Passage]:
+def cited_passages(draft: dict[str, Any]) -> list[CitedPassage]:
     """Every cited passage, or DraftSkippedError if any is malformed."""
     cited = [("question", p) for p in draft.get("question_passages") or []]
     cited += [("answer", p) for p in draft.get("answer_passages") or []]
@@ -149,7 +149,7 @@ def cited_passages(draft: dict[str, Any]) -> list[_Passage]:
             raise DraftSkippedError("invalid-passage")
         dataset, original_id = source_key.split(":", 1)
         passages.append(
-            _Passage(
+            CitedPassage(
                 role=role,
                 conversation_key=(dataset, original_id),
                 turn_number=int(turn.group(1)),
