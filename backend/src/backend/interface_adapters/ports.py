@@ -1,3 +1,9 @@
+"""The interfaces the HTTP routes use to read and write data.
+
+There are two implementations: the database one in frameworks/data_access and
+the read-only fixtures in frameworks/fixtures. Routes only see these protocols.
+"""
+
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
@@ -227,6 +233,8 @@ class ProgressProvider(Protocol):
 
 @dataclass(frozen=True)
 class Providers:
+    """Every provider the app uses, built once at startup and shared by the routes."""
+
     viewers: ViewerProvider
     conversations: ConversationProvider
     calls: CallReviewProvider

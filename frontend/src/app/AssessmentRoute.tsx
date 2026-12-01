@@ -28,8 +28,6 @@ import {
 import '../features/assessment-shared/assessment.css'
 import '../features/assessment-shared/shadcn.css'
 
-
-
 export function AssessmentRoute({
   viewer,
   api,
@@ -92,6 +90,8 @@ function AssessmentContent({
   const sourceId = call.sourceId ?? call.assessmentVersion?.sourceId
   const backParams = conversationFilters(params)
   const search = backParams.size ? `?${backParams}` : ''
+  // The evidence sheet's state lives in the URL (evidence, section, reference,
+  // check, transcript), so a shared link or the back button opens the same view.
   const turns = [
     ...new Set(
       (params.get('evidence') ?? '')
@@ -115,6 +115,8 @@ function AssessmentContent({
   const open =
     params.has('evidence') || params.has('reference') || params.has('check') || selection.full
   const initiallyOpen = useRef(open)
+  // Move focus to the heading on arrival, unless the page opened straight into
+  // the evidence sheet, which handles its own focus.
   useEffect(() => {
     window.scrollTo(0, 0)
     if (!initiallyOpen.current) heading.current?.focus({ preventScroll: true })
@@ -126,6 +128,7 @@ function AssessmentContent({
     step?: number | null,
     checkId?: string,
   ) {
+    // Remember what opened the sheet so focus can go back there when it closes.
     const active = document.activeElement
     if (!open && active instanceof HTMLElement) trigger.current = active
     const next = new URLSearchParams(backParams)

@@ -28,6 +28,7 @@ from backend.entities.results import (
     OUTCOME_NAMES,
     RESULT_NAMES,
 )
+from backend.frameworks.data_access.authored_policies import AuthoredPolicies
 from backend.frameworks.database.models import AgentContext as AgentContextRecord
 from backend.frameworks.database.models import (
     AnalysisRun,
@@ -365,7 +366,9 @@ class DatabaseKnowledgeProvider:
         return None
 
 
-def create_database_providers(sessions: SessionFactory) -> Providers:
+def create_database_providers(
+    sessions: SessionFactory, *, authored_policies: AuthoredPolicies | None = None
+) -> Providers:
     # Imported here because the write providers build on the helpers above.
     from backend.frameworks.data_access.feedback import DatabaseFeedbackProvider
     from backend.frameworks.data_access.knowledge_review import (
@@ -374,6 +377,8 @@ def create_database_providers(sessions: SessionFactory) -> Providers:
     from backend.frameworks.data_access.progress import DatabaseProgressProvider
     from backend.frameworks.data_access.reviews import DatabaseReviewProvider
 
+    if authored_policies is None:
+        authored_policies = AuthoredPolicies.from_package()
     return Providers(
         viewers=DatabaseViewerProvider(sessions),
         conversations=DatabaseConversationProvider(sessions),
@@ -382,7 +387,7 @@ def create_database_providers(sessions: SessionFactory) -> Providers:
         identities=DatabaseIdentityProvider(sessions),
         feedback=DatabaseFeedbackProvider(sessions),
         reviews=DatabaseReviewProvider(sessions),
-        knowledge_review=DatabaseKnowledgeReviewProvider(sessions),
+        knowledge_review=DatabaseKnowledgeReviewProvider(sessions, authored_policies),
         demo_profiles=DatabaseDemoProfileProvider(sessions),
         progress=DatabaseProgressProvider(sessions),
     )

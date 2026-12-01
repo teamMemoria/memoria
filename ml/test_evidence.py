@@ -5,6 +5,7 @@ import json
 import unittest
 from copy import deepcopy
 from hashlib import sha256
+from importlib.resources import files
 from pathlib import Path
 
 from ml.abcd import (
@@ -134,9 +135,8 @@ def prepared():
 
 
 def catalog():
-    return json.loads((ML_ROOT / "references.json").read_text(encoding="utf-8"))[
-        "references"
-    ]
+    resource = files("ml").joinpath("references.json")
+    return json.loads(resource.read_text(encoding="utf-8"))["references"]
 
 
 def approved_reference(reference=None):

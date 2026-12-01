@@ -6,8 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from ml.abcd import prepare_dataset
-from ml.test_evidence import SOURCE
+from ml.abcd import _source_metadata, prepare_dataset
 from sqlalchemy import func, select
 
 from backend.core.config import Settings
@@ -397,25 +396,10 @@ async def test_import_route_runs_the_pipeline(session, data):
     assert agent.status_code == 403
 
 
-@pytest.mark.parametrize(
-    ("values", "approved", "external", "manager_change"),
-    [
-        ([7] * 10, True, False, None),
-        ([7] * 7 + [30] * 3, False, False, None),  # 70%, with an unresolved conflict.
-        ([7] * 6 + [30] * 4, False, False, None),
-        ([7] * 9, True, False, None),  # Enough calls for the configured threshold.
-        ([30] * 10, True, False, None),  # No publisher policy needed.
-        pytest.param([7] * 10, False, True, None, id="external-adapter"),
-        pytest.param([7] * 10, False, False, "edit", id="manager-edited"),
-        pytest.param([7] * 10, False, False, "unapprove", id="manager-unapproved"),
-    ],
-)
-async def test_pilot_auto_approves_facts_most_calls_agree_on(
-    session, data, values, approved, external, manager_change
-):
-    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+async def add_promo_calls(session, data, values, first=90000):
+    """One stored call per value, each giving that many days for promo codes."""
     conversations = []
-    for index, days in enumerate(values, 90000):
+    for index, days in enumerate(values, first):
         evidence = prepare_dataset(
             {
                 "train": [
@@ -433,12 +417,38 @@ async def test_pilot_auto_approves_facts_most_calls_agree_on(
                 "dev": [],
                 "test": [],
             },
-            SOURCE,
+            _source_metadata(),
             (str(index),),
         )
         await import_prepared(session, data.northwind.id, data.alex_agent.id, evidence)
         conversations.extend(evidence["conversations"])
     await session.commit()
+    return conversations
+
+
+@pytest.mark.parametrize(
+    ("values", "approved", "external", "manager_change"),
+    [
+        ([7] * 10, True, False, None),
+        (
+            [7] * 7 + [30] * 3,
+            True,
+            False,
+            None,
+        ),  # 70%: the 30-day answer isn't drafted.
+        ([7] * 6 + [30] * 4, False, False, None),
+        ([7] * 9, True, False, None),  # Enough calls for the configured threshold.
+        ([30] * 10, True, False, None),  # No publisher policy needed.
+        pytest.param([7] * 10, False, True, None, id="external-adapter"),
+        pytest.param([7] * 10, False, False, "edit", id="manager-edited"),
+        pytest.param([7] * 10, False, False, "unapprove", id="manager-unapproved"),
+    ],
+)
+async def test_pilot_auto_approves_facts_most_calls_agree_on(
+    session, data, values, approved, external, manager_change
+):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    conversations = await add_promo_calls(session, data, values)
     if external:
         output = draft_candidates(NORTHWIND, conversations, AgreementSettings())
         service = service_for(session, FixedPipeline(output))
@@ -526,11 +536,119 @@ async def test_pilot_auto_approves_facts_most_calls_agree_on(
             for row in rows
             if row["id"] == str(draft.id)
         )
-        calls = len(values)
-        assert f"Automatically approved: {calls}/{calls}" in reviews[0].note
+        support = values.count(7 if 7 in values else 30)
+        assert f"Automatically approved: {support}/{len(values)}" in reviews[0].note
         source = draft.verification_reference
         assert reviews[0].verified_reference_url == (source and source["url"])
         assert any(row["id"] == str(draft.id) for row in rows)
+
+
+def pilot_client(session, settings):
+    app = create_app(
+        providers=create_database_providers(sessions_for(session)),
+        settings=settings,
+        knowledge_import=pilot_knowledge_import(sessions_for(session), settings),
+    )
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    )
+
+
+async def entry_for(client, draft):
+    path = f"/api/manager/knowledge/drafts/{draft.id}"
+    return (await client.get(path, headers=APPROVER)).json()["entry"]
+
+
+async def test_rejecting_one_side_of_a_conflict_unblocks_the_other(session, data):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    await add_promo_calls(session, data, [7] * 6 + [30] * 4)
+    async with pilot_client(session, settings) as client:
+        imported = await client.post("/api/manager/knowledge/imports", headers=APPROVER)
+        assert imported.status_code == 200, imported.text
+        kept = await draft_by_key(session, VERIFIED_PROMO_KEY)
+        dropped = await draft_by_key(session, PROMO_PREFIX + "30")
+        approve = f"/api/manager/knowledge/drafts/{kept.id}/approve"
+        reject = f"/api/manager/knowledge/drafts/{dropped.id}/reject"
+
+        entry = await entry_for(client, kept)
+        body = {
+            "version": entry["version"],
+            "verifiedReferenceUrl": entry["approvalReference"]["url"],
+        }
+        blocked = await client.post(approve, headers=APPROVER, json=body)
+        assert blocked.status_code == 409
+
+        rejected = await client.post(
+            reject,
+            headers=APPROVER,
+            json={
+                "version": (await entry_for(client, dropped))["version"],
+                "reason": "Standard promo codes last 7 days.",
+            },
+        )
+        assert rejected.status_code == 200, rejected.text
+        # Importing the same calls again doesn't bring the conflict back.
+        again = await client.post("/api/manager/knowledge/imports", headers=APPROVER)
+        assert again.status_code == 200, again.text
+        assert (await entry_for(client, kept))["possibleConflicts"] == []
+
+        body["version"] = (await entry_for(client, kept))["version"]
+        approved = await client.post(approve, headers=APPROVER, json=body)
+        assert approved.status_code == 200, approved.text
+
+
+async def test_a_rejected_draft_gets_no_new_conflicts(session, data):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    await add_promo_calls(session, data, [7] * 6 + [30] * 4)
+    async with pilot_client(session, settings) as client:
+        imports = "/api/manager/knowledge/imports"
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+        dropped = await draft_by_key(session, PROMO_PREFIX + "30")
+        rejected = await client.post(
+            f"/api/manager/knowledge/drafts/{dropped.id}/reject",
+            headers=APPROVER,
+            json={
+                "version": (await entry_for(client, dropped))["version"],
+                "reason": "Standard promo codes last 7 days.",
+            },
+        )
+        assert rejected.status_code == 200, rejected.text
+        # A third answer shows up, which would pair with every other draft.
+        await add_promo_calls(session, data, [14], first=90100)
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+    open_conflicts = select(KnowledgeConflict).where(
+        KnowledgeConflict.lifecycle_status == "open"
+    )
+    pairs = {
+        frozenset((c.draft_id, c.other_draft_id))
+        for c in await session.scalars(open_conflicts)
+    }
+    kept = await draft_by_key(session, VERIFIED_PROMO_KEY)
+    new = await draft_by_key(session, PROMO_PREFIX + "14")
+    assert pairs == {frozenset((kept.id, new.id))}
+
+
+async def test_a_fact_stuck_behind_a_minority_conflict_is_approved_on_reimport(
+    session, data
+):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    conversations = await add_promo_calls(session, data, [7] * 7 + [30] * 3)
+    # What the generator used to store: both answers, with a conflict between them.
+    split = AgreementSettings(agreement=0.8, min_calls=2, conflict_calls=1)
+    old = draft_candidates(NORTHWIND, conversations, split)
+    await service_for(session).import_output(NORTHWIND, old)
+    assert await session.scalar(select(func.count(KnowledgeConflict.id))) == 1
+
+    async with pilot_client(session, settings) as client:
+        imported = await client.post("/api/manager/knowledge/imports", headers=APPROVER)
+        assert imported.status_code == 200, imported.text
+    session.expunge_all()
+    assert await session.scalar(select(func.count(KnowledgeConflict.id))) == 0
+    agreed = await draft_by_key(session, VERIFIED_PROMO_KEY)
+    assert agreed.status is DraftStatus.APPROVED
+    # Drafts are never deleted by an import, so the old one waits for a Manager.
+    minority = await draft_by_key(session, PROMO_PREFIX + "30")
+    assert minority.status is DraftStatus.PENDING
 
 
 async def test_import_route_reports_refused_and_missing_pipelines(session, data):

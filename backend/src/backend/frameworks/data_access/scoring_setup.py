@@ -1,6 +1,7 @@
 """Compose the opt-in pilot with the normal import and analysis services."""
 
 import json
+from importlib.resources import files
 from pathlib import Path
 
 from ml.metrics.followup_task import VERSION as FOLLOWUP_VERSION
@@ -21,21 +22,26 @@ from backend.interface_adapters.policy_review import VERSION as POLICY_VERSION
 from backend.interface_adapters.policy_review import PolicyScoring
 
 
-def pilot_services(sessions, settings):
-    folder = Path(__file__).resolve().parents[5] / "ml" / "metric_categories"
-    common = expand_common(json.loads((folder / "common.json").read_text()))
-    catalog = json.loads((folder / "catalog.json").read_text())
+def load_scoring_catalogue() -> dict:
+    folder = files("ml").joinpath("metric_categories")
+    common = expand_common(
+        json.loads((folder / "common.json").read_text(encoding="utf-8"))
+    )
+    catalog = json.loads((folder / "catalog.json").read_text(encoding="utf-8"))
     categories = []
     for item in category_entries(catalog):
         if item["file"] != item["id"] + ".json":
             raise ValueError("Invalid category catalogue path")
-        category = json.loads((folder / item["file"]).read_text())
+        category = json.loads((folder / item["file"]).read_text(encoding="utf-8"))
         if category["id"] != item["id"]:
             raise ValueError("Category catalogue ID differs from its template")
         categories.append(
             expand_category(common, catalog["category_defaults"], category)
         )
-    config = catalogue(common, categories)
+    return catalogue(common, categories)
+
+
+def pilot_services(sessions, settings, config: dict):
     pilot = TemplatePilot(
         config,
         luna=_load_review(settings.layer2_luna_review, config["version"], VERSION),

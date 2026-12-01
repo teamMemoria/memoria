@@ -1,3 +1,5 @@
+"""The signed-in user's name and role."""
+
 from fastapi import APIRouter, HTTPException, status
 
 from backend.frameworks.http.auth import CurrentUserDep

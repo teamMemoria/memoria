@@ -1,3 +1,5 @@
+"""The Agent's own list of conversations."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends

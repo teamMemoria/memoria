@@ -1,3 +1,5 @@
+"""Agent routes for one call: its scores, the Agent's context notes, and review requests."""
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from backend.entities.identity import can_read_agent_record

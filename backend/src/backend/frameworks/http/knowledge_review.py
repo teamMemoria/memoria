@@ -1,3 +1,5 @@
+"""Manager routes for the knowledge draft queue: list, edit, import, approve, reject, unapprove."""
+
 from dataclasses import asdict
 from typing import Annotated
 
