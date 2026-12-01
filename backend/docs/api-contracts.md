@@ -374,10 +374,13 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
     - `release_checks.release_allowed` is `true`;
     - every draft is an untrusted `draft`.
   - New drafts are stored `pending`.
-  - The built-in ABCD pilot can automatically publish a fact when at least 70% of at least 10
-    distinct calls support it, its exact wording matches a published guideline, and it has no
-    unresolved conflict or duplicate. The review records the source, counts and Manager who
-    ran the import. External pipeline adapters only create pending drafts.
+  - The built-in ABCD pilot can automatically publish a promo code fact when at least 70% of at
+    least 10 distinct calls agree on it and it has no open conflict or duplicate. A matching
+    published guideline is recorded as the source when there is one, but isn't required. The
+    review records the counts and the Manager who ran the import. External pipeline adapters only
+    create pending drafts.
+  - Once one answer has 70% of a topic's calls, the pilot drafts only that answer. The other
+    answers become drafts, with conflicts between them, only when the calls are really split.
 - **Reviewed drafts are left alone.** A draft a reviewer has approved or rejected keeps its content
   when the pipeline sends it again.
 - **Evidence is checked and kept.**
@@ -397,7 +400,8 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
 - **Each import is the pipeline's complete current view.**
   - Group membership, duplicate links and matches to approved entries are reset for every pending
     pipeline draft, including drafts the new output no longer mentions, then set from the output.
-  - Conflicts the output no longer reports are removed.
+  - Conflicts the output no longer reports are removed. So are conflicts with a draft a reviewer
+    has rejected, since that answer can't block anything.
   - Drafts themselves are never removed, so earlier evidence stays available to reviewers.
 - **Bad values never become a 503 or a 500.**
   - A malformed draft (wrong types, over-long source keys or versions) is skipped and reported.
