@@ -33,6 +33,32 @@ OUTER_MODULES = (
 )
 
 
+def imported_from(node, package):
+    """The absolute module an ``ImportFrom`` reads from, resolving ``.`` and ``..``."""
+    if node.level:
+        return resolve_name("." * node.level + (node.module or ""), package)
+    return node.module or ""
+
+
+def imported_modules(source, module):
+    """Every module or name a file imports, as absolute dotted paths.
+
+    ``import a.b`` gives ``a.b``. ``from a import b`` gives ``a`` and ``a.b``,
+    so ``from backend import frameworks`` is seen as ``backend.frameworks``.
+    Relative imports are resolved against ``module``.
+    """
+    package = module.rpartition(".")[0]
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            for value in node.names:
+                yield value.name
+        elif isinstance(node, ast.ImportFrom):
+            name = imported_from(node, package)
+            yield name
+            for value in node.names:
+                yield name + "." + value.name
+
+
 def violations(source, module, *, layer="core", forbidden_imports=None):
     """Reject forbidden imports and file/clock calls, including common aliases."""
     tree = ast.parse(source)
@@ -61,11 +87,7 @@ def violations(source, module, *, layer="core", forbidden_imports=None):
                 if blocked(value.name):
                     errors.append("import " + value.name)
         elif isinstance(node, ast.ImportFrom):
-            name = (
-                resolve_name("." * node.level + (node.module or ""), package)
-                if node.level
-                else node.module or ""
-            )
+            name = imported_from(node, package)
             for value in node.names:
                 path = name + "." + value.name
                 aliases[value.asname or value.name] = path

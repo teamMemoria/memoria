@@ -2,6 +2,7 @@
 
 from functools import partial
 
+from backend.entities.checks import policy_claim
 from backend.interface_adapters.abcd.call_checks import event, ordered_turns
 
 EXTENSION_QUESTIONS = {
@@ -30,13 +31,9 @@ def _judgments(turns, reference, missing_approval):
         return outcome, message, [turns[key] for key in keys]
 
     def policy(message, *keys):
-        if reference is None:
-            return judgment(
-                missing_approval,
-                *keys,
-                outcome="unresolved",
-            )
-        return "supported", message, [*(turns[key] for key in keys), reference]
+        return policy_claim(
+            message, [turns[key] for key in keys], reference, missing_approval
+        )
 
     return judgment, policy
 
