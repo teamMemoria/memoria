@@ -1,3 +1,5 @@
+"""Manager routes for the team's conversations and decisions on flagged findings."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
