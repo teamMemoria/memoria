@@ -34,7 +34,7 @@ Set the build variables in Netlify and rebuild whenever they change. The fronten
 
 ## Optional demo features
 
-- **Layer 2 pilot.** Set `LAYER2_TEMPLATE_PILOT=true` on Railway and `VITE_LAYER2_TEMPLATE_PILOT=true` on Netlify. Redeploy both services, then use **Generate pilot drafts** from the Manager's Knowledge Base. Eligible consensus drafts can be approved automatically, and other drafts stay in the review queue.
+- **Layer 2 pilot.** Set `LAYER2_TEMPLATE_PILOT=true` on Railway and `VITE_LAYER2_TEMPLATE_PILOT=true` on Netlify. Redeploy both services. The Netlify variable shows **Run pilot assessment** on a Manager's call overview. To generate drafts, send `POST /api/manager/knowledge/imports` with the Manager's `X-Dev-User` header. Eligible consensus drafts can be approved automatically, and other drafts stay in the review queue.
 - **Archived scorecards.** If the hosted demo uses the prepared 25-call archive, set `MEMORIA_SIMULATION_FILE` on Railway to the path of the archive available to the service and set `VITE_HOSTED_DEMO_SCORECARDS=true` on Netlify. The backend limits the demo list to authorized calls in the archive and serves their scores read-only.
 
 ## Verify and recover
