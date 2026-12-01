@@ -32,3 +32,28 @@ def test_importing_config_does_not_build_settings():
     )
     assert built.returncode != 0
     assert "app_env" in built.stderr or "MEMORIA_APP_ENV" in built.stderr
+
+
+async def test_the_policy_seed_script_uses_the_shared_script_session(monkeypatch):
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock, MagicMock
+
+    from backend.data import seed_policies
+
+    session = MagicMock()
+    session.begin.return_value = AsyncMock()
+    opened = []
+
+    @asynccontextmanager
+    async def fake_script_session():
+        opened.append(True)
+        yield session
+
+    seed = AsyncMock(return_value=3)
+    monkeypatch.setattr(seed_policies, "script_session", fake_script_session)
+    monkeypatch.setattr(seed_policies, "seed_demo_policies", seed)
+
+    await seed_policies.run("default")
+
+    assert opened == [True]
+    seed.assert_awaited_once_with(session, "default")
