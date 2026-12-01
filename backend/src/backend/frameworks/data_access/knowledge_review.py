@@ -8,7 +8,7 @@ are never shown to agents: the approved-knowledge routes read
 import json
 from collections import defaultdict
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -36,25 +36,25 @@ from backend.frameworks.data_access.database import (
 from backend.frameworks.data_access.knowledge_approval import (
     approve_draft,
     open_conflict,
+    resolve_conflicts,
+    withdraw_entries,
 )
-from backend.frameworks.data_access.knowledge_health import settle_topic_dispute
-from backend.frameworks.data_access.knowledge_import import IMPORT_LOCK
+from backend.frameworks.data_access.knowledge_updates import UpdateReview
+from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     DraftStatus,
-    EntryStatus,
     KnowledgeConflict,
     KnowledgeDraft,
     KnowledgeDraftEntryMatch,
-    KnowledgeEntry,
     KnowledgeReview,
+    KnowledgeUpdate,
     OrganizationMembership,
     ReviewAction,
-    Topic,
+    UpdateStatus,
     knowledge_draft_conversations,
 )
 from backend.interface_adapters.ports import RecordNotFoundError
 from backend.interface_adapters.presenters.knowledge_review import (
-    _decision,
     draft_schema,
     draft_version,
 )
@@ -64,7 +64,7 @@ from backend.schemas.knowledge_review import (
     KnowledgeReviewDetail,
 )
 from backend.schemas.knowledge_review import KnowledgeDraft as KnowledgeDraftSchema
-from backend.use_cases.knowledge import KnowledgeInteractor
+from backend.use_cases.knowledge import KnowledgeInteractor, KnowledgeUpdateInteractor
 
 STATUS_NAMES = {
     DraftStatus.PENDING: "draft",
@@ -123,6 +123,34 @@ async def _group_counts(
     }
 
 
+async def _open_updates(
+    session: AsyncSession, organization_id: int, drafts: list[KnowledgeDraft]
+) -> dict[int, tuple[KnowledgeUpdate, KnowledgeDraft]]:
+    """The latest open update on each approved draft, with the answer it replaced.
+
+    Once the new answer isn't approved any more there's nothing left to review.
+    """
+    approved = [draft.id for draft in drafts if draft.status is DraftStatus.APPROVED]
+    if not approved:
+        return {}
+    rows = await session.execute(
+        select(KnowledgeUpdate, KnowledgeDraft)
+        .join(
+            KnowledgeDraft,
+            (KnowledgeDraft.organization_id == KnowledgeUpdate.organization_id)
+            & (KnowledgeDraft.id == KnowledgeUpdate.replaced_draft_id),
+        )
+        .where(
+            KnowledgeUpdate.organization_id == organization_id,
+            KnowledgeUpdate.draft_id.in_(approved),
+            KnowledgeUpdate.status == UpdateStatus.OPEN,
+        )
+        .options(selectinload(KnowledgeDraft.topic))
+        .order_by(KnowledgeUpdate.id)
+    )
+    return {update.draft_id: (update, replaced) for update, replaced in rows}
+
+
 class DatabaseKnowledgeReviewProvider:
     def __init__(self, sessions: SessionFactory, authored_policies: AuthoredPolicies):
         self._sessions = sessions
@@ -177,6 +205,7 @@ class DatabaseKnowledgeReviewProvider:
             ):
                 matches[match.draft_id].append(match)
         counts = await _group_counts(session, organization_id, drafts)
+        updates = await _open_updates(session, organization_id, drafts)
         return [
             draft_schema(
                 draft,
@@ -184,6 +213,7 @@ class DatabaseKnowledgeReviewProvider:
                 conflicts[draft.id],
                 matches[draft.id],
                 authored_policy_version=self._authored_policies.version_for(draft),
+                update=updates.get(draft.id),
             )
             for draft in drafts
         ]
@@ -295,6 +325,14 @@ class DatabaseKnowledgeReviewProvider:
                 ),
                 tx,
             )
+            return await self._commit_detail(tx)
+
+    @unavailable_on_database_error
+    async def review_update(self, organization_id, user_id, draft_id, choice, body):
+        async with self._sessions() as session:
+            tx = await self._locked_draft(session, organization_id, user_id, draft_id)
+            review = await UpdateReview.load(session, tx.draft, tx.membership)
+            await KnowledgeUpdateInteractor().execute(choice, body.version, review)
             return await self._commit_detail(tx)
 
     async def _commit_detail(self, tx):
@@ -411,7 +449,9 @@ class KnowledgeTransaction:
             draft.status = DraftStatus.REJECTED
             # A rejected answer can't contradict anything, so its conflicts
             # stop blocking the other side.
-            await self._resolve_conflicts(
+            await resolve_conflicts(
+                session,
+                draft.organization_id,
                 (KnowledgeConflict.draft_id == draft.id)
                 | (KnowledgeConflict.other_draft_id == draft.id),
                 utc_now(),
@@ -429,33 +469,7 @@ class KnowledgeTransaction:
     async def withdraw(self):
         session, draft, membership = self.session, self.draft, self.membership
         now = utc_now()
-        withdrawn = list(
-            await session.scalars(
-                update(KnowledgeEntry)
-                .where(
-                    KnowledgeEntry.organization_id == draft.organization_id,
-                    KnowledgeEntry.status != EntryStatus.WITHDRAWN,
-                    KnowledgeEntry.approved_review_id.in_(
-                        select(KnowledgeReview.id).where(
-                            KnowledgeReview.organization_id == draft.organization_id,
-                            KnowledgeReview.draft_id == draft.id,
-                        )
-                    ),
-                )
-                .values(status=EntryStatus.WITHDRAWN)
-                .returning(KnowledgeEntry.id)
-            )
-        )
-        if withdrawn:
-            await self._resolve_conflicts(
-                KnowledgeConflict.other_entry_id.in_(withdrawn), now
-            )
-            await session.execute(
-                delete(KnowledgeDraftEntryMatch).where(
-                    KnowledgeDraftEntryMatch.organization_id == draft.organization_id,
-                    KnowledgeDraftEntryMatch.entry_id.in_(withdrawn),
-                )
-            )
+        await withdraw_entries(session, draft, now)
         draft.status = DraftStatus.PENDING
         draft.updated_at = now
         session.add(
@@ -467,35 +481,9 @@ class KnowledgeTransaction:
             )
         )
 
-    async def _resolve_conflicts(self, condition, now):
-        """Close the open conflicts matching `condition` and settle their topics."""
-        session, organization_id = self.session, self.draft.organization_id
-        resolved_drafts = set(
-            await session.scalars(
-                update(KnowledgeConflict)
-                .where(
-                    KnowledgeConflict.organization_id == organization_id,
-                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-                    condition,
-                )
-                .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
-                .returning(KnowledgeConflict.draft_id)
-            )
-        )
-        # The same rule as resolving a conflict by hand: a topic stops being
-        # disputed once its last open conflict is resolved.
-        for topic in await session.scalars(
-            select(Topic).where(
-                Topic.organization_id == organization_id,
-                Topic.id.in_(
-                    select(KnowledgeDraft.topic_id).where(
-                        KnowledgeDraft.organization_id == organization_id,
-                        KnowledgeDraft.id.in_(resolved_drafts),
-                    )
-                ),
-            )
-        ):
-            await settle_topic_dispute(session, topic)
 
-
-__all__ = ["KnowledgeDecisionRejected", "_decision", "draft_schema", "draft_version"]
+__all__ = [
+    "KnowledgeDecisionRejected",
+    "draft_schema",
+    "draft_version",
+]

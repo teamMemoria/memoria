@@ -5,8 +5,8 @@ from math import isclose, isfinite
 from backend.entities.assessments import (
     CRITERION_IDS,
     RESULTS,
-    _check_citation,
-    _reject,
+    check_citation,
+    reject_report,
 )
 from backend.entities.checks import CheckOutcome
 from backend.entities.fulfilment import OUTCOME, VALUE, recorded_outcomes
@@ -19,7 +19,7 @@ from backend.entities.score_policy import overall_for_form, overall_for_profile
 
 def require(condition, message):
     if not condition:
-        _reject("invalid-assessment", message)
+        reject_report("invalid-assessment", message)
 
 
 def number(value, expected):
@@ -163,7 +163,7 @@ def validate_scoring(request, parsed, categories, overall, *, policy=None):
         for check in data.checks:
             kinds, cited_turns = set(), []
             for citation in check.citations:
-                kind, key = _check_citation(citation, request, events, references)
+                kind, key = check_citation(citation, request, events, references)
                 kinds.add(kind)
                 if kind == "conversation":
                     cited_turns.append(events[key])

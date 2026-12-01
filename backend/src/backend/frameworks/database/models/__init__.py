@@ -41,7 +41,9 @@ from backend.frameworks.database.models.knowledge import (
     KnowledgeDraftPassage,
     KnowledgeEntry,
     KnowledgeReview,
+    KnowledgeUpdate,
     ReviewAction,
+    UpdateStatus,
     knowledge_draft_conversations,
 )
 from backend.frameworks.database.models.organization import (
@@ -76,6 +78,7 @@ __all__ = [
     "KnowledgeDraftPassage",
     "KnowledgeEntry",
     "KnowledgeReview",
+    "KnowledgeUpdate",
     "ManagerReview",
     "ManagerReviewOutcome",
     "Organization",
@@ -84,6 +87,7 @@ __all__ = [
     "Speaker",
     "Topic",
     "Turn",
+    "UpdateStatus",
     "User",
     "UserRole",
     "finding_evidence",

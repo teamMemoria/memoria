@@ -16,7 +16,7 @@ from backend.entities.knowledge_health import (
     still_disputed,
 )
 from backend.entities.results import ResolutionStatus
-from backend.frameworks.data_access.knowledge_import import IMPORT_LOCK
+from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     Conversation,
     DraftStatus,
