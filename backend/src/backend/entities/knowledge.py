@@ -49,6 +49,7 @@ class DraftContent:
     def normalize(
         self, default_title: str, original_question: str | None
     ) -> "DraftContent":
+        """Drop a title or question that's just the default, so only real edits are kept."""
         return DraftContent(
             None if self.title == default_title else self.title,
             None if self.question == original_question else self.question,
@@ -56,10 +57,16 @@ class DraftContent:
         )
 
     def changes_guidance(self, earlier: "DraftContent") -> bool:
+        """Whether the edit changes what Agents are told. A new title doesn't."""
         return (self.question, self.guidance) != (earlier.question, earlier.guidance)
 
 
 def verified_attachment(key, answer, edited_question, title, url, quote):
+    """Check a source a Manager attaches before approving.
+
+    It needs an http(s) URL without login details, a title, and a quote that
+    matches the guideline for this draft.
+    """
     try:
         parsed = urlparse(url)
     except ValueError:
@@ -91,6 +98,11 @@ def automatically_approves(
     manager_changed: bool,
     disputed: bool,
 ) -> bool:
+    """Whether an import can approve the draft without a Manager.
+
+    Enough calls have to agree, and anything a Manager changed or that's in
+    question (a duplicate, a conflict, a disputed topic) waits for review.
+    """
     support, total = agreement
     return (
         pending
@@ -104,6 +116,12 @@ def automatically_approves(
 
 
 def validate_decision(draft: DraftDecisionState, decision: KnowledgeInput):
+    """Check a Manager's decision against the draft before anything is saved.
+
+    Approving needs the current Memoria-authored policy version or the stored
+    source URL, and no open conflict or duplicate. Rejecting needs a reason.
+    Unapproving only works on an approved draft.
+    """
     if decision.outcome == "unapproved":
         if not draft.approved or decision.version != draft.version:
             raise KnowledgeDecisionRejected(
