@@ -18,6 +18,8 @@ export const demoVoices = {
 } as const
 export type VoiceStyle = 'feminine' | 'masculine'
 
+// Picks a demo voice from the speaker's first name, or the fallback when the
+// name isn't in either list. `matched` says whether the name was recognised.
 export function voiceAssignment(
   name: string | undefined,
   fallback: VoiceStyle,
@@ -34,6 +36,10 @@ export function voiceAssignment(
   }
 }
 
+// Plays the pre-generated narration clip for a transcript turn. Hovering or
+// focusing a turn plays it after a short delay, selecting it plays it straight
+// away. Clips are cached per turn and voice, and playback stops on Escape, when
+// the window loses focus, or when the tab is hidden.
 export function useTranscriptSpeech(
   turns: TranscriptTurn[],
   agent: VoiceStyle,
@@ -62,6 +68,7 @@ export function useTranscriptSpeech(
       ? 'Natural voice playback is unavailable here.'
       : ''
 
+  // Bumping `run` makes any clip still loading or playing ignore its callbacks.
   const stop = useCallback(() => {
     run.current += 1
     if (timer.current !== null) clearTimeout(timer.current)
@@ -120,6 +127,7 @@ export function useTranscriptSpeech(
         item.text === turn.text &&
         item.speaker === turn.speaker,
     )
+    // Only narrate a turn that really is in this transcript.
     if (!canonical || canonical.speaker === 'System action') {
       fail('Natural voice is unavailable for this passage.')
       return
@@ -204,6 +212,7 @@ export function useTranscriptSpeech(
     stop()
     setError('')
     requested.current = turn.number
+    // The delay stops a mouse moving across the waveform from starting every turn.
     if (immediate) {
       requiresGesture.current = false
       unlockPlayer()
