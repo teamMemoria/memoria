@@ -6,8 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from ml.abcd import prepare_dataset
-from ml.test_evidence import SOURCE
+from ml.abcd import _source_metadata, prepare_dataset
 from sqlalchemy import func, select
 
 from backend.core.config import Settings
@@ -418,7 +417,7 @@ async def add_promo_calls(session, data, values, first=90000):
                 "dev": [],
                 "test": [],
             },
-            SOURCE,
+            _source_metadata(),
             (str(index),),
         )
         await import_prepared(session, data.northwind.id, data.alex_agent.id, evidence)
