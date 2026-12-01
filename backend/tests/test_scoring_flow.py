@@ -347,11 +347,14 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         assert source["score"] is None and source["coverage"] == 0
 
         # A later import can surface contradictory source calls without changing
-        # the approved entry or assessments that have already been stored.
+        # the approved entry or assessments that have already been stored. One
+        # odd call isn't enough for that, so make it a real split.
+        for number in range(213, 218):
+            await add_call(session, data, number, 7)
         reimported = await client.post(IMPORT, headers=headers(MAYA))
         assert reimported.status_code == 200, reimported.text
         assert reimported.json()["created"] == 1
-        later_call = await add_call(session, data, 213, 14)
+        later_call = await add_call(session, data, 218, 14)
         conflicted = answer_support(await analyse(client, later_call))
         assert conflicted["score"] is None and conflicted["coverage"] == 0
         persisted = await client.get(route, headers=headers(ALEX))

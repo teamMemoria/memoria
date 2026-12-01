@@ -50,7 +50,7 @@ You are a support agent who wants to identify one practical improvement from a r
 4. Select an entry and inspect its content, source conversations, and any verification reference.
 5. Use the available controls to edit, approve, reject, or unapprove it. Rejection requires a reason.
 
-When the Layer 2 pilot is enabled, **Generate pilot drafts** extracts recurring facts. Eligible consensus candidates can be approved automatically; conflicts and other drafts remain available for review.
+When the Layer 2 pilot is enabled, **Generate pilot drafts** extracts recurring facts. Eligible consensus candidates can be approved automatically; conflicts and other drafts remain available for review. If calls are split between two answers, reject the wrong one and the other can be approved.
 
 **The hosted profile picker is public demo access. Anyone with the link can choose a listed profile, including Manager. It is not an authentication system.**
 
