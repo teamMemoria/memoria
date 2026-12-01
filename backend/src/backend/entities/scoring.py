@@ -8,6 +8,7 @@ from backend.entities.assessments import (
     _check_citation,
     _reject,
 )
+from backend.entities.checks import CheckOutcome
 from backend.entities.fulfilment import OUTCOME, VALUE, recorded_outcomes
 from backend.entities.refund_amount import (
     REFUND_AMOUNT_CHECK,
@@ -70,7 +71,7 @@ def _recorded_refund_amount(check, name, events, cited_turns):
     if (
         name != "answer-support"
         or check.rule_id != REFUND_AMOUNT_CHECK
-        or check.outcome != "supported"
+        or check.outcome != CheckOutcome.SUPPORTED
     ):
         return False
     claims = subscription_refund_claims(list(events.values()))
@@ -169,12 +170,12 @@ def validate_scoring(request, parsed, categories, overall, *, policy=None):
                     linked_turns.add(key)
                 else:
                     linked_references.add(int(key))
-            if check.outcome != "unresolved":
+            if check.outcome != CheckOutcome.UNRESOLVED:
                 require(
                     "conversation" in kinds,
                     "Every pass, breach and inapplicability needs evidence",
                 )
-            if check.outcome in ("supported", "breach"):
+            if check.outcome in (CheckOutcome.SUPPORTED, CheckOutcome.BREACH):
                 if check.rule_id == REFUND_AMOUNT_CHECK:
                     require(
                         parsed.weight_profile is not None
@@ -204,7 +205,7 @@ def validate_scoring(request, parsed, categories, overall, *, policy=None):
                 require(
                     number(
                         check.earned,
-                        check.maximum if check.outcome == "supported" else 0,
+                        check.maximum if check.outcome == CheckOutcome.SUPPORTED else 0,
                     ),
                     "Check points contradict its outcome",
                 )
@@ -215,7 +216,7 @@ def validate_scoring(request, parsed, categories, overall, *, policy=None):
                     check.earned is None,
                     "Unknown or inapplicable checks earn no points",
                 )
-            if check.outcome != "not-applicable":
+            if check.outcome != CheckOutcome.NOT_APPLICABLE:
                 possible += check.maximum
         require(
             number(data.earned, earned) and number(data.assessable, resolved),
@@ -274,16 +275,17 @@ def validate_scoring(request, parsed, categories, overall, *, policy=None):
             if verdict == "meets-criteria":
                 require(
                     bool(data.checks)
-                    and any(c.outcome == "supported" for c in data.checks)
+                    and any(c.outcome == CheckOutcome.SUPPORTED for c in data.checks)
                     and all(
-                        c.outcome in ("supported", "not-applicable")
+                        c.outcome
+                        in (CheckOutcome.SUPPORTED, CheckOutcome.NOT_APPLICABLE)
                         for c in data.checks
                     ),
                     "A pass needs a nonempty resolved evidence checklist",
                 )
             if verdict == "needs-review":
                 require(
-                    any(c.outcome == "breach" for c in data.checks),
+                    any(c.outcome == CheckOutcome.BREACH for c in data.checks),
                     "A negative category needs an evidenced breach",
                 )
             category = parsed.categories[name]

@@ -2,10 +2,10 @@
 
 import re
 from functools import partial
-from operator import itemgetter
 
 from ml.wording import quotation_context
 
+from backend.entities.checks import recorded_action
 from backend.interface_adapters.draft_examples import event
 
 WORKFLOWS = {
@@ -270,13 +270,8 @@ RESPONSE_RECORDS = {
 
 def _recorded_check(events, request, response, record_rule, outcome):
     speaker, pattern, description = record_rule
-    if record := event(events, speaker, pattern, after=request["turn_id"]):
-        return (
-            outcome,
-            description,
-            sorted([request, response, record], key=itemgetter("turn_id")),
-        )
-    return None
+    record = event(events, speaker, pattern, after=request["turn_id"])
+    return recorded_action(request, response, record or None, outcome, description)
 
 
 def observed_workflow(events):
