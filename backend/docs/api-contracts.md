@@ -390,6 +390,11 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
     old entry is withdrawn, its draft is rejected by the System, and a `knowledge_updates` row
     flags the change for a Manager. Without a change, an import never publishes over a different
     approved answer.
+  - Agreement only counts calls that gave one answer. A call that gave two counts for neither and
+    isn't in the total.
+  - Pending pilot drafts the pilot stops suggesting are rejected by the System with a note, unless
+    a Manager edited them. Like any draft only the System rejected, they come back if the calls
+    suggest them again.
 - **Reviewed drafts are left alone.** A draft a reviewer has approved or rejected keeps its content
   when the pipeline sends it again.
 - **Evidence is checked and kept.**
@@ -411,7 +416,8 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
     pipeline draft, including drafts the new output no longer mentions, then set from the output.
   - Conflicts the output no longer reports are removed. So are conflicts with a draft a reviewer
     has rejected, since that answer can't block anything.
-  - Drafts themselves are never removed, so earlier evidence stays available to reviewers.
+  - Drafts themselves are never deleted, so earlier evidence stays available to reviewers. Closing
+    a pilot draft the calls stopped suggesting only changes its status.
 - **Bad values never become a 503 or a 500.**
   - A malformed draft (wrong types, over-long source keys or versions) is skipped and reported.
   - A wrongly typed section of the output refuses the whole import with `422`.
