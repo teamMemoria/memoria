@@ -171,7 +171,7 @@ def draft_candidates(
                 draft[role + "_passages"] = [passages[k] for k in sorted(passages)]
             # Preserve the demo's existing automatic publication scope.
             if promo and state == "candidate":
-                draft["agreement"] = (support, len(topic.values_by_call))
+                draft["agreement"] = (support, topic.voting_calls())
             if state == "candidate" and changed_at is not None:
                 draft["changed_at"] = changed_at.isoformat()
             candidates.append(draft)

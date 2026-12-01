@@ -66,9 +66,14 @@ class Topic:
         )
         return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
 
+    def voting_calls(self) -> int:
+        """Calls that gave one answer. A call that gave several can't count for or
+        against any of them, so it's left out of the total too."""
+        return sum(len(values) == 1 for values in self.values_by_call.values())
+
     def decide(self, s: AgreementSettings) -> str:
         """``candidate``, ``conflict`` (for a manager) or ``undecided``."""
-        votes, calls = self.votes(), len(self.values_by_call)
+        votes, calls = self.votes(), self.voting_calls()
         if not votes:
             return "undecided"
         if agrees(votes[0][1], calls, s):
