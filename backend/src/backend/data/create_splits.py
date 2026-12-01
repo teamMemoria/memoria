@@ -65,6 +65,12 @@ def _validate_records(
 def _hvb_split(
     records: list[ConversationRecord], evaluation_ratio: float, seed: int
 ) -> tuple[list[ConversationRecord], list[ConversationRecord]]:
+    """Split HarperValley calls by Agent, so no Agent is in both sets.
+
+    Tries every group of evaluation Agents and keeps the one that best keeps
+    every topic on both sides, then gets closest to the target size, then
+    closest to each topic's share.
+    """
     by_agent = defaultdict(list)
     for record in records:
         by_agent[record.agent_id].append(record)
@@ -110,6 +116,14 @@ def _hvb_split(
 def _topic_allocations(
     topic_sizes: dict[str, int], evaluation_ratio: float, seed: int, dataset: str
 ) -> dict[str, int]:
+    """How many calls of each topic go to evaluation.
+
+    Starts from each topic's share rounded down, keeping at least one call on
+    each side when a topic has two or more. Then adds one call at a time to the
+    topic with the largest rounding remainder (or takes one from the smallest)
+    until the total hits the target. Ties go by a seeded shuffle, so every run
+    gives the same split.
+    """
     target = round(sum(topic_sizes.values()) * evaluation_ratio)
     allocations = {}
     remainders = {}
