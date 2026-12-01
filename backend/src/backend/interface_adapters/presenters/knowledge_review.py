@@ -3,7 +3,6 @@
 import hashlib
 import json
 
-from backend.data.demo_profiles import profile_display_name
 from backend.entities.policies import (
     AUTHORED_POLICY_PREFIX,
     EXTENSION_KEY,
@@ -12,6 +11,7 @@ from backend.entities.policies import (
     SOURCE_PREFIX,
     pinned_draft_reference,
 )
+from backend.entities.profiles import profile_display_name
 from backend.entities.results import DraftStatus, ReviewAction, Speaker
 from backend.interface_adapters.presenters.assessments import (
     SPEAKER_NAMES,

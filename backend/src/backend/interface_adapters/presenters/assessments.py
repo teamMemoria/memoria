@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from backend.data.demo_profiles import profile_display_name
+from backend.entities.profiles import profile_display_name
 from backend.entities.results import (
     CRITERION_FOR_CATEGORY,
     CRITERION_TITLES,

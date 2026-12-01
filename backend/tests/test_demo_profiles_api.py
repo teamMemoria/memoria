@@ -118,3 +118,11 @@ def test_profiles_file_matches_the_abcd_mapping():
 def test_profile_names_remove_only_legacy_demo_labels(identity, name, expected):
     assert profile_display_name(identity, name) == expected
     assert profile_display_name(identity, expected) == expected
+
+
+def test_demo_names_drop_legacy_suffixes_but_real_names_stay():
+    from backend.entities.profiles import profile_display_name
+
+    assert profile_display_name("demo-agent-01", "Alex (demo)") == "Alex"
+    assert profile_display_name("demo-manager-01", "Demo Manager") == "Manager"
+    assert profile_display_name("agent-alex-morgan", "Alex (demo)") == "Alex (demo)"

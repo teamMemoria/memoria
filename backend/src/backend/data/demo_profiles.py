@@ -1,22 +1,13 @@
-"""Demo profile definitions and naming rules; no database or CLI dependencies."""
+"""The configured demo profiles (demo_profiles.toml). The naming rules are in entities."""
 
 import tomllib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from backend.entities.profiles import DEMO_PREFIX, profile_display_name
+
 PROFILES_FILE = Path(__file__).with_name("demo_profiles.toml")
-# Every demo profile ID starts with this, so demo users are easy to tell apart
-# from real ones.
-DEMO_PREFIX = "demo-"
-
-
-def profile_display_name(external_id: str, name: str) -> str:
-    """Keep legacy demo metadata out of names, without changing identity IDs."""
-    if not external_id.startswith(DEMO_PREFIX):
-        return name
-    name = name.removesuffix(" (demo)")
-    return "Manager" if name == "Demo Manager" else name
 
 
 @dataclass(frozen=True)
