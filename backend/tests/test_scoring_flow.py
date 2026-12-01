@@ -10,7 +10,10 @@ from backend.entities.policies import _VERIFICATION_SOURCES, PROMO_PREFIX
 from backend.entities.score_policy import overall_for_form, overall_for_profile
 from backend.frameworks.data_access.assessment_storage import import_prepared
 from backend.frameworks.data_access.database import create_database_providers
-from backend.frameworks.data_access.scoring_setup import pilot_services
+from backend.frameworks.data_access.scoring_setup import (
+    load_scoring_catalogue,
+    pilot_services,
+)
 from backend.interface_adapters.abcd.extension import extension_refusal
 from backend.interface_adapters.controllers.assessments import validate_payload
 from backend.main import create_app
@@ -191,7 +194,9 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
     sources = [await add_call(session, data, i, 14) for i in range(200, 210)]
     sessions = sessions_for(session)
     settings = Settings(app_env="test", layer2_template_pilot=True)
-    analysis, knowledge_import = pilot_services(sessions, settings)
+    analysis, knowledge_import = pilot_services(
+        sessions, settings, load_scoring_catalogue()
+    )
     # The fact below would be approved automatically; this test covers the
     # Manager's own verify-and-approve path, so switch that off here.
     knowledge_import.auto_approval = None
@@ -347,11 +352,14 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         assert source["score"] is None and source["coverage"] == 0
 
         # A later import can surface contradictory source calls without changing
-        # the approved entry or assessments that have already been stored.
+        # the approved entry or assessments that have already been stored. One
+        # odd call isn't enough for that, so make it a real split.
+        for number in range(213, 218):
+            await add_call(session, data, number, 7)
         reimported = await client.post(IMPORT, headers=headers(MAYA))
         assert reimported.status_code == 200, reimported.text
         assert reimported.json()["created"] == 1
-        later_call = await add_call(session, data, 213, 14)
+        later_call = await add_call(session, data, 218, 14)
         conflicted = answer_support(await analyse(client, later_call))
         assert conflicted["score"] is None and conflicted["coverage"] == 0
         persisted = await client.get(route, headers=headers(ALEX))

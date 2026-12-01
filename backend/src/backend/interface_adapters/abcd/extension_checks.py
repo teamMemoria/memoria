@@ -27,6 +27,12 @@ EXTENSION_LIMITS = {
 
 
 def _judgments(turns, reference, missing_approval):
+    """Build the two kinds of finding these checks use.
+
+    `judgment` only cites the call. `policy` also cites the approved guideline,
+    and stays unresolved with `missing_approval` when there isn't one.
+    """
+
     def judgment(message, *keys, outcome="supported"):
         return outcome, message, [turns[key] for key in keys]
 
@@ -39,6 +45,7 @@ def _judgments(turns, reference, missing_approval):
 
 
 def extension_checks(turns, reference):
+    """Every check for a refused extension, from turns extension_refusal matched."""
     judgment, policy = _judgments(
         turns,
         reference,
@@ -188,6 +195,7 @@ def gold_extension(events):
 
 
 def gold_checks(turns, reference, extra_questions):
+    """Every check for a granted Gold extension, from turns gold_extension matched."""
     judgment, policy = _judgments(
         turns, reference, "The Gold extension rule needs a verified Manager approval."
     )

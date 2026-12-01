@@ -29,6 +29,7 @@ from backend.interface_adapters.draft_examples import (
 
 
 def _finding(reason, *turns):
+    """A supported result that cites each turn once, in call order."""
     distinct = {turn["turn_id"]: turn for turn in turns if turn is not None}
     return "supported", reason, [distinct[key] for key in sorted(distinct)]
 
@@ -111,6 +112,11 @@ def _shipping_fee_guideline(events):
 
 
 def shipping_fee(events):
+    """Shipping fee calls.
+
+    Tries the exact guideline flow first. For calls about a single order it
+    then falls back to a looser match on the fee waiver.
+    """
     existing = _shipping_fee_guideline(events)
     if existing or not single_order(events):
         return existing
@@ -178,6 +184,7 @@ def _waiver_option(request, status, offer):
 
 
 def _shipping_information(events, request, status, change):
+    """Add the information check when every lookup detail came before the status."""
     checks = {"procedure.actions": change}
     start, before = request["turn_id"], status["turn_id"]
     inputs = [
@@ -213,6 +220,7 @@ PRICE_REQUEST = r"\b(?:more expensive|higher|costs? more) today than yesterday\b
 
 
 def _changed(events, after, before):
+    """A customer turn in the range that backs out of or changes the request."""
     return event(
         events,
         "customer",
@@ -223,6 +231,11 @@ def _changed(events, after, before):
 
 
 def overnight(events):
+    """Overnight shipping upgrades.
+
+    The guideline only allows an upgrade while the order still says "order
+    received". Once it's in transit or out for delivery, the Agent should refuse.
+    """
     find = partial(event, events)
     matched = ordered_turns(
         events,
@@ -244,6 +257,7 @@ def overnight(events):
     late = status["text"].casefold().find("order received") < 0
     permission = None
     if late:
+        # Too late: look for the refusal, then for the status note that backs it.
         refusal = find(
             "agent",
             r"\b(?:too late to upgrade|(?:not possible|unable) to upgrade)\b",
@@ -292,6 +306,8 @@ def overnight(events):
                 ),
             )
     else:
+        # Still possible: the tier is noted, the customer agrees to the $20
+        # charge, and only then is the order updated.
         tier = find(
             "action",
             r"^membership level of (?:guest|bronze|silver) has been noted\.$",
@@ -350,6 +366,7 @@ RETURN_METHODS = {
 
 
 def return_for_reason(events, reason_pattern):
+    """Returns for a given reason by a Gold member, who gets unlimited returns."""
     find = partial(event, events)
     request = find("customer", RETURN_REQUEST)
     if request is None:
@@ -368,6 +385,8 @@ def return_for_reason(events, reason_pattern):
         after=member_question["turn_id"],
         before=member_question["turn_id"] + 3,
     )
+    # "Gold" has to answer the membership question. Only system actions or
+    # filler like "um" can come between them.
     if gold is None or any(
         member_question["turn_id"] < turn["turn_id"] < gold["turn_id"]
         and turn["speaker"] != "action"
@@ -428,6 +447,8 @@ def return_for_reason(events, reason_pattern):
         rf"^order has been updated with {spelling}\.$",
         after=choice["turn_id"],
     )
+    # A bank transfer refund isn't confirmed by the return method update, so
+    # the method and the payout become two separate checks.
     payout = _bank_payout(events, request, offer)
     route = "procedure.actions.return_method" if payout else "procedure.actions"
     anchors = (request, reason, gold, address, offer, choice)
@@ -497,6 +518,7 @@ def _bank_payout(events, request, offer):
 
 
 def cart(events):
+    """Items that won't add to the cart: refresh, or log out and back in."""
     find = partial(event, events)
     request = find("customer", CART_REQUEST)
     if request is None:
@@ -530,6 +552,7 @@ def cart(events):
 
 
 def price(events):
+    """A price that went up since yesterday: explain pricing and send a promo code."""
     find = partial(event, events)
     matched = ordered_turns(
         events,
@@ -546,6 +569,7 @@ def price(events):
     if not matched:
         return {}
     request, reason, explanation, question, offer, created = matched
+    # The code itself: 5 to 10 letters and digits, with at least one digit.
     sent = find(
         "agent",
         r"^(?=[a-z0-9]{5,10}$)(?=.*[0-9])[a-z0-9]+$",
@@ -576,6 +600,7 @@ def price(events):
 
 
 def promo_age(events):
+    """Promo codes usually last 7 days. Any more specific promise voids the match."""
     find = partial(event, events)
     matched = ordered_turns(
         events,
@@ -613,6 +638,7 @@ def return_size(events):
 
 
 def _return_with_record(events, reason_pattern):
+    """Like return_for_reason, but also accepts the return method from the order record."""
     checks = return_for_reason(events, reason_pattern)
     if "procedure.actions" in checks or "procedure.actions.return_method" in checks:
         return checks
@@ -659,6 +685,7 @@ def _return_with_record(events, reason_pattern):
 
 
 def stained_item_gold(events):
+    """Only the Gold returns statement counts for stained items, not the procedure."""
     findings = return_for_reason(
         events, r"\b(?:has|have) a stain\b|\b(?:is|are) stained\b"
     )
@@ -667,6 +694,7 @@ def stained_item_gold(events):
 
 
 def site_search(events):
+    """A broken search bar: clear cookies, or sign out and back in."""
     matched = ordered_turns(
         events,
         (
@@ -690,6 +718,9 @@ def site_search(events):
     }
 
 
+# Guideline key -> (call category, check). A check only runs when the call cites
+# exactly that one guideline. SCOPED_CHECKS can also decide a call's category
+# when nothing else does. PUBLISHER_CHECKS only add findings inside a category.
 SCOPED_CHECKS = {
     SHIPPING_FEE: ("shipping", shipping_fee),
     OVERNIGHT: ("shipping", overnight),

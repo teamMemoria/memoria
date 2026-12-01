@@ -14,6 +14,7 @@ from backend.core.config import Settings
 from backend.data.demo_profiles import demo_profile_ids
 from backend.errors import ProviderUnavailableError
 from backend.frameworks.data_access.analysis import AnalysisRunsAdapter, AnalysisService
+from backend.frameworks.data_access.authored_policies import AuthoredPolicies
 from backend.frameworks.data_access.database import create_database_providers
 from backend.frameworks.data_access.knowledge_import import KnowledgeImportService
 from backend.frameworks.database.session import create_database
@@ -70,7 +71,9 @@ def create_app(
     database = create_database(settings.database_url)
     app.state.database = database
     if providers is None:
-        providers = create_database_providers(database.sessions)
+        providers = create_database_providers(
+            database.sessions, authored_policies=AuthoredPolicies.from_package()
+        )
     app.state.providers = (
         ArchivedReads(providers, archive).bind() if archive else providers
     )
@@ -87,9 +90,14 @@ def create_app(
     )
     # Analysis always reads and writes PostgreSQL; tests inject their own adapter.
     if settings.layer2_pilot_enabled:
-        from backend.frameworks.data_access.scoring_setup import pilot_services
+        from backend.frameworks.data_access.scoring_setup import (
+            load_scoring_catalogue,
+            pilot_services,
+        )
 
-        pilot_analysis, pilot_import = pilot_services(database.sessions, settings)
+        pilot_analysis, pilot_import = pilot_services(
+            database.sessions, settings, load_scoring_catalogue()
+        )
         analysis = analysis or pilot_analysis
         knowledge_import = knowledge_import or pilot_import
     app.state.analysis = analysis or AnalysisService(database.sessions)

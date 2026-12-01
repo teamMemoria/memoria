@@ -8,6 +8,7 @@ cover the layer around them: adapters must not reach into frameworks, and the
 from pathlib import Path
 
 import pytest
+from ml import metrics
 
 from tests.architecture_rules import imported_modules, violations
 
@@ -86,7 +87,7 @@ def test_only_the_listed_modules_import_ml():
 
 @pytest.mark.parametrize("name", PURE_ML_METRICS)
 def test_ml_metrics_have_no_io_dependencies(name):
-    path = ROOT / "ml/metrics" / f"{name}.py"
+    path = Path(metrics.__file__).parent / f"{name}.py"
     assert not violations(path.read_text(), f"ml.metrics.{name}", layer="ml"), path
 
 

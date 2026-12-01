@@ -1,5 +1,5 @@
 import json
-from pathlib import Path
+from importlib.resources import files
 
 import pytest
 from ml.metrics.luna import agreed_checks, make_task, outbound_text
@@ -47,7 +47,7 @@ def test_outbound_masking_preserves_amount_and_omits_identifiers():
     "reply", ["No, thanks.", "Actually, cancel the email.", 'They said "cancel it".']
 )
 def test_luna_passes_see_short_replies_changes_and_reported_speech_in_context(reply):
-    folder = Path(__file__).with_name("metric_categories")
+    folder = files("ml").joinpath("metric_categories")
     common = json.loads((folder / "common.json").read_text())
     defaults = json.loads((folder / "catalog.json").read_text())["category_defaults"]
     category = expand_category(

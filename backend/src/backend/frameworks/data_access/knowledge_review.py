@@ -23,7 +23,7 @@ from backend.entities.knowledge import (
 )
 from backend.entities.policies import pinned_draft_reference
 from backend.entities.results import ResolutionStatus
-from backend.frameworks.data_access.authored_policies import authored_policy_version
+from backend.frameworks.data_access.authored_policies import AuthoredPolicies
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     SPEAKER_NAMES,
@@ -124,8 +124,9 @@ async def _group_counts(
 
 
 class DatabaseKnowledgeReviewProvider:
-    def __init__(self, sessions: SessionFactory):
+    def __init__(self, sessions: SessionFactory, authored_policies: AuthoredPolicies):
         self._sessions = sessions
+        self._authored_policies = authored_policies
 
     async def _load(
         self, session: AsyncSession, organization_id: int, draft_ids: list[int] | None
@@ -182,7 +183,7 @@ class DatabaseKnowledgeReviewProvider:
                 counts[draft.id],
                 conflicts[draft.id],
                 matches[draft.id],
-                authored_policy_version=authored_policy_version(draft),
+                authored_policy_version=self._authored_policies.version_for(draft),
             )
             for draft in drafts
         ]
@@ -320,14 +321,15 @@ class DatabaseKnowledgeReviewProvider:
         )
         if draft is None:
             raise RecordNotFoundError("Knowledge draft not found")
-        return KnowledgeTransaction(session, draft, membership)
+        return KnowledgeTransaction(session, draft, membership, self._authored_policies)
 
 
 class KnowledgeTransaction:
     """Draft and conflict snapshot protected by the original advisory/row locks."""
 
-    def __init__(self, session, draft, membership):
+    def __init__(self, session, draft, membership, authored_policies: AuthoredPolicies):
         self.session, self.draft, self.membership = session, draft, membership
+        self._authored_policies = authored_policies
         self.reference = pinned_draft_reference(
             draft.source_key,
             draft.answer_text,
@@ -385,7 +387,7 @@ class KnowledgeTransaction:
             self.reference,
             bool(conflicts),
             bool(draft.duplicate_of_id),
-            authored_policy_version(draft),
+            self._authored_policies.version_for(draft),
             approved=draft.status == DraftStatus.APPROVED,
         )
 
@@ -407,6 +409,13 @@ class KnowledgeTransaction:
                 )
         else:
             draft.status = DraftStatus.REJECTED
+            # A rejected answer can't contradict anything, so its conflicts
+            # stop blocking the other side.
+            await self._resolve_conflicts(
+                (KnowledgeConflict.draft_id == draft.id)
+                | (KnowledgeConflict.other_draft_id == draft.id),
+                utc_now(),
+            )
             session.add(
                 KnowledgeReview(
                     organization_id=draft.organization_id,
@@ -438,32 +447,9 @@ class KnowledgeTransaction:
             )
         )
         if withdrawn:
-            resolved_drafts = set(
-                await session.scalars(
-                    update(KnowledgeConflict)
-                    .where(
-                        KnowledgeConflict.organization_id == draft.organization_id,
-                        KnowledgeConflict.other_entry_id.in_(withdrawn),
-                        KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-                    )
-                    .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
-                    .returning(KnowledgeConflict.draft_id)
-                )
+            await self._resolve_conflicts(
+                KnowledgeConflict.other_entry_id.in_(withdrawn), now
             )
-            # The same rule as resolving a conflict by hand: a topic stops being
-            # disputed once its last open conflict is resolved.
-            for topic in await session.scalars(
-                select(Topic).where(
-                    Topic.organization_id == draft.organization_id,
-                    Topic.id.in_(
-                        select(KnowledgeDraft.topic_id).where(
-                            KnowledgeDraft.organization_id == draft.organization_id,
-                            KnowledgeDraft.id.in_(resolved_drafts),
-                        )
-                    ),
-                )
-            ):
-                await settle_topic_dispute(session, topic)
             await session.execute(
                 delete(KnowledgeDraftEntryMatch).where(
                     KnowledgeDraftEntryMatch.organization_id == draft.organization_id,
@@ -480,6 +466,36 @@ class KnowledgeTransaction:
                 action=ReviewAction.UNAPPROVED,
             )
         )
+
+    async def _resolve_conflicts(self, condition, now):
+        """Close the open conflicts matching `condition` and settle their topics."""
+        session, organization_id = self.session, self.draft.organization_id
+        resolved_drafts = set(
+            await session.scalars(
+                update(KnowledgeConflict)
+                .where(
+                    KnowledgeConflict.organization_id == organization_id,
+                    KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
+                    condition,
+                )
+                .values(lifecycle_status=ResolutionStatus.RESOLVED, resolved_at=now)
+                .returning(KnowledgeConflict.draft_id)
+            )
+        )
+        # The same rule as resolving a conflict by hand: a topic stops being
+        # disputed once its last open conflict is resolved.
+        for topic in await session.scalars(
+            select(Topic).where(
+                Topic.organization_id == organization_id,
+                Topic.id.in_(
+                    select(KnowledgeDraft.topic_id).where(
+                        KnowledgeDraft.organization_id == organization_id,
+                        KnowledgeDraft.id.in_(resolved_drafts),
+                    )
+                ),
+            )
+        ):
+            await settle_topic_dispute(session, topic)
 
 
 __all__ = ["KnowledgeDecisionRejected", "_decision", "draft_schema", "draft_version"]

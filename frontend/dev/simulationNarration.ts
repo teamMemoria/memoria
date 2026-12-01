@@ -13,6 +13,9 @@ function hash(value: string | Buffer) {
   return createHash('sha256').update(value).digest('hex')
 }
 
+// Serves narration clips from the local cache the clip generator writes. Each
+// clip has a JSON sidecar, and a clip is only served if its text matches the
+// turn and its audio still matches the recorded hash.
 export function simulationNarration(directory: string) {
   const clips = new Map<string, { file: string; digest: string }>()
   for (const file of existsSync(directory) ? readdirSync(directory) : []) {
