@@ -518,6 +518,7 @@ def _bank_payout(events, request, offer):
 
 
 def cart(events):
+    """Items that won't add to the cart: refresh, or log out and back in."""
     find = partial(event, events)
     request = find("customer", CART_REQUEST)
     if request is None:
@@ -551,6 +552,7 @@ def cart(events):
 
 
 def price(events):
+    """A price that went up since yesterday: explain pricing and send a promo code."""
     find = partial(event, events)
     matched = ordered_turns(
         events,
@@ -567,6 +569,7 @@ def price(events):
     if not matched:
         return {}
     request, reason, explanation, question, offer, created = matched
+    # The code itself: 5 to 10 letters and digits, with at least one digit.
     sent = find(
         "agent",
         r"^(?=[a-z0-9]{5,10}$)(?=.*[0-9])[a-z0-9]+$",
@@ -597,6 +600,7 @@ def price(events):
 
 
 def promo_age(events):
+    """Promo codes usually last 7 days. Any more specific promise voids the match."""
     find = partial(event, events)
     matched = ordered_turns(
         events,
@@ -634,6 +638,7 @@ def return_size(events):
 
 
 def _return_with_record(events, reason_pattern):
+    """Like return_for_reason, but also accepts the return method from the order record."""
     checks = return_for_reason(events, reason_pattern)
     if "procedure.actions" in checks or "procedure.actions.return_method" in checks:
         return checks
@@ -680,6 +685,7 @@ def _return_with_record(events, reason_pattern):
 
 
 def stained_item_gold(events):
+    """Only the Gold returns statement counts for stained items, not the procedure."""
     findings = return_for_reason(
         events, r"\b(?:has|have) a stain\b|\b(?:is|are) stained\b"
     )
@@ -688,6 +694,7 @@ def stained_item_gold(events):
 
 
 def site_search(events):
+    """A broken search bar: clear cookies, or sign out and back in."""
     matched = ordered_turns(
         events,
         (
@@ -711,6 +718,9 @@ def site_search(events):
     }
 
 
+# Guideline key -> (call category, check). A check only runs when the call cites
+# exactly that one guideline. SCOPED_CHECKS can also decide a call's category
+# when nothing else does. PUBLISHER_CHECKS only add findings inside a category.
 SCOPED_CHECKS = {
     SHIPPING_FEE: ("shipping", shipping_fee),
     OVERNIGHT: ("shipping", overnight),
