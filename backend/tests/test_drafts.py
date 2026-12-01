@@ -1,6 +1,7 @@
 """Check that recurring replies are reviewable evidence only."""
 
 from backend.entities.inferred_knowledge import AgreementSettings
+from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
 from backend.interface_adapters.drafts import draft_candidates
 
 
@@ -53,3 +54,48 @@ def test_recurring_questions_preserve_each_variant_and_require_exact_evidence():
     )
     candidate["occurrences"][0]["observations"][1][2] = "An invented quote"
     assert not draft_candidates("org", conversations, settings, [candidate])["drafts"]
+
+
+def promo_drafts(days):
+    conversations = [
+        {
+            "id": str(i),
+            "transcript_version": f"version-{i}",
+            "events": [
+                {
+                    "turn_id": 1,
+                    "speaker": "customer",
+                    "text": "How long are standard promo codes valid?",
+                },
+                {
+                    "turn_id": 2,
+                    "speaker": "agent",
+                    "text": f"Standard promo codes expire after {value} days.",
+                },
+            ],
+        }
+        for i, value in enumerate(days)
+    ]
+    results = draft_candidates("org", conversations, AgreementSettings())
+    drafts = {
+        d["draft_id"]: d
+        for d in results["drafts"]
+        if d["draft_id"].startswith(PROMO_PREFIX)
+    }
+    return drafts, results["conflicts"]["possible_conflicts"]
+
+
+def test_only_the_answer_most_calls_agree_on_becomes_a_draft():
+    drafts, conflicts = promo_drafts([7] * 8 + [30] * 2)
+    assert list(drafts) == [VERIFIED_PROMO_KEY]
+    assert drafts[VERIFIED_PROMO_KEY]["agreement"] == (8, 10)
+    assert conflicts == []
+
+
+def test_a_real_split_drafts_every_answer_with_a_conflict():
+    drafts, conflicts = promo_drafts([7] * 5 + [30] * 5)
+    assert set(drafts) == {VERIFIED_PROMO_KEY, PROMO_PREFIX + "30"}
+    assert all("agreement" not in d for d in drafts.values())
+    assert [{c["a"]["draft_id"], c["b"]["draft_id"]} for c in conflicts] == [
+        set(drafts)
+    ]
