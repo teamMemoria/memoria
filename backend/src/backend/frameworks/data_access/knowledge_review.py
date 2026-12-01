@@ -55,7 +55,6 @@ from backend.frameworks.database.models import (
 )
 from backend.interface_adapters.ports import RecordNotFoundError
 from backend.interface_adapters.presenters.knowledge_review import (
-    _decision,
     draft_schema,
     draft_version,
 )
@@ -483,4 +482,8 @@ class KnowledgeTransaction:
         )
 
 
-__all__ = ["KnowledgeDecisionRejected", "_decision", "draft_schema", "draft_version"]
+__all__ = [
+    "KnowledgeDecisionRejected",
+    "draft_schema",
+    "draft_version",
+]

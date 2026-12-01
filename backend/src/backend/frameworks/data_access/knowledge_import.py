@@ -37,17 +37,17 @@ from backend.entities.knowledge_import import (
     PASSAGE_SPEAKERS,
     PIPELINE_SCHEMA,
     TURN_ID,
+    CitedPassage,
     DraftSkippedError,
     ImportRejectedError,
     ImportResult,
     KnowledgePipelineAdapter,
     KnowledgePipelineUnavailableError,
     UnconfiguredKnowledgePipeline,
-    _Passage,
-    _passages,
-    _similarity,
-    _text,
     check_output,
+    cited_passages,
+    is_text,
+    similarity_score,
 )
 from backend.entities.knowledge_updates import may_replace
 from backend.entities.policies import pinned_draft_reference
@@ -282,11 +282,11 @@ class KnowledgeImportService:
                 result.skipped.append({"draftId": draft_id, "reason": "repeated"})
                 continue
             try:
-                passages = _passages(draft)
+                passages = cited_passages(draft)
                 question = draft.get("question")
                 if (
-                    not _text(draft.get("answer"))
-                    or not _text(draft.get("topic"))
+                    not is_text(draft.get("answer"))
+                    or not is_text(draft.get("topic"))
                     or (question is not None and not isinstance(question, str))
                 ):
                     raise DraftSkippedError("invalid-draft")
@@ -483,7 +483,7 @@ class KnowledgeImportService:
 
     @staticmethod
     def _check_passages(
-        passages: list[_Passage], conversations: dict[tuple[str, str], Conversation]
+        passages: list[CitedPassage], conversations: dict[tuple[str, str], Conversation]
     ) -> str | None:
         """Every passage must quote a stored turn of a stored conversation."""
         for passage in passages:
@@ -587,7 +587,7 @@ class KnowledgeImportService:
         matched: set[tuple[int, int]] = set()
 
         for group in groups:
-            if not isinstance(group, dict) or not _text(group.get("group_id")):
+            if not isinstance(group, dict) or not is_text(group.get("group_id")):
                 continue
             members = [
                 pending[draft_id]
@@ -603,12 +603,14 @@ class KnowledgeImportService:
                 original = stored.get(duplicate.get("duplicate_of"))
                 if row is not None and original is not None and original is not row:
                     row.duplicate_of_id = original.id
-                    row.duplicate_similarity = _similarity(duplicate.get("similarity"))
+                    row.duplicate_similarity = similarity_score(
+                        duplicate.get("similarity")
+                    )
             for match in group.get("existing_matches") or []:
                 if not isinstance(match, dict):
                     continue
                 entry_id = str(match.get("entry_id", ""))
-                similarity = _similarity(match.get("similarity"))
+                similarity = similarity_score(match.get("similarity"))
                 if (
                     not entry_id.isdigit()
                     or int(entry_id) not in entry_ids
@@ -678,7 +680,9 @@ class KnowledgeImportService:
         }
         current: set[str] = set()
         for conflict in conflicts:
-            if not isinstance(conflict, dict) or not _text(conflict.get("conflict_id")):
+            if not isinstance(conflict, dict) or not is_text(
+                conflict.get("conflict_id")
+            ):
                 continue
             key = conflict["conflict_id"][:100]
             sides = [side(conflict.get("a")), side(conflict.get("b"))]
@@ -689,7 +693,7 @@ class KnowledgeImportService:
                 or not drafts
                 or not isinstance(conflict.get("status"), str)
                 or conflict["status"] not in CONFLICT_STATUSES
-                or not _text(conflict.get("explanation"))
+                or not is_text(conflict.get("explanation"))
             ):
                 result.skipped.append({"conflictId": key, "reason": "unresolved-side"})
                 continue
@@ -754,15 +758,15 @@ __all__ = [
     "PASSAGE_SPEAKERS",
     "PIPELINE_SCHEMA",
     "TURN_ID",
+    "CitedPassage",
     "DraftSkippedError",
     "ImportRejectedError",
     "ImportResult",
     "KnowledgePipelineAdapter",
     "KnowledgePipelineUnavailableError",
     "UnconfiguredKnowledgePipeline",
-    "_Passage",
-    "_passages",
-    "_similarity",
-    "_text",
     "check_output",
+    "cited_passages",
+    "is_text",
+    "similarity_score",
 ]
