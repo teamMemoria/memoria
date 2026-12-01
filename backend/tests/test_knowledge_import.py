@@ -676,6 +676,23 @@ async def test_drafts_the_calls_stop_suggesting_are_closed(session, data):
     )
 
 
+async def test_a_closed_draft_comes_back_when_the_calls_suggest_it(session, data):
+    settings = Settings(app_env="test", knowledge_draft_threshold=2)
+    await add_promo_calls(session, data, [7] * 6 + [30] * 4)
+    async with pilot_client(session, settings) as client:
+        imports = "/api/manager/knowledge/imports"
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+        await add_promo_calls(session, data, [7] * 20, first=91000)
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+        # Now 30 days is a real split again.
+        await add_promo_calls(session, data, [30] * 20, first=92000)
+        assert (await client.post(imports, headers=APPROVER)).status_code == 200
+    session.expunge_all()
+    assert (await draft_by_key(session, PROMO_PREFIX + "30")).status is (
+        DraftStatus.PENDING
+    )
+
+
 async def test_an_edited_draft_isnt_closed(session, data):
     settings = Settings(app_env="test", knowledge_draft_threshold=2)
     await add_promo_calls(session, data, [7] * 6 + [30] * 4)
