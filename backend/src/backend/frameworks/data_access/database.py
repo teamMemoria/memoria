@@ -19,8 +19,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.data.demo_profiles import DEMO_PREFIX
 from backend.entities.identity import CurrentUser, permissions_for_membership
+from backend.entities.profiles import DEMO_PREFIX
 from backend.entities.results import (
     CATEGORY_FOR_CRITERION,
     CRITERION_FOR_CATEGORY,

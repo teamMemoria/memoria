@@ -1,6 +1,6 @@
 """Turn loaded identity values into the existing public response shapes."""
 
-from backend.data.demo_profiles import profile_display_name
+from backend.entities.profiles import profile_display_name
 from backend.schemas import DemoProfile, Viewer
 
 

@@ -1,6 +1,6 @@
 """Review response formatting and query presentation."""
 
-from backend.data.demo_profiles import profile_display_name
+from backend.entities.profiles import profile_display_name
 from backend.entities.results import OUTCOME_NAMES, RESULT_NAMES
 from backend.interface_adapters.presenters.assessments import iso_timestamp
 from backend.interface_adapters.records import ManagerReview

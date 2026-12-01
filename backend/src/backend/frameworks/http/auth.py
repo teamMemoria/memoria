@@ -3,9 +3,8 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException, Request, status
 
 from backend.core.config import Settings
-from backend.data.demo_profiles import demo_profile_ids
 from backend.entities.identity import CurrentUser, Permission
-from backend.frameworks.http.dependencies import ProvidersDep
+from backend.frameworks.http.dependencies import DemoProfilesDep, ProvidersDep
 
 
 def get_settings(request: Request) -> Settings:
@@ -15,6 +14,7 @@ def get_settings(request: Request) -> Settings:
 async def get_current_user(
     settings: Annotated[Settings, Depends(get_settings)],
     providers: ProvidersDep,
+    demo_profiles: DemoProfilesDep,
     x_dev_user: Annotated[str | None, Header()] = None,
     x_organization: Annotated[str | None, Header()] = None,
 ) -> CurrentUser:
@@ -36,7 +36,7 @@ async def get_current_user(
         )
     if x_dev_user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing identity")
-    if not settings.dev_identity_enabled and x_dev_user not in demo_profile_ids():
+    if not demo_profiles.can_sign_in(x_dev_user):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unknown identity")
 
     user = await providers.identities.resolve(x_dev_user, x_organization)
