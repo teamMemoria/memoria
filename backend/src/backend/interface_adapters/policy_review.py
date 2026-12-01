@@ -72,6 +72,7 @@ claims of completed work and requests that were never answered."""
 
 
 def _policy_applies(reference, category, rule):
+    """Whether a saved policy covers this category. FAQ ones only cover the search step."""
     key = reference["draft_source_key"]
     if key == FAQ_KEY:
         return category == "product" and rule == "procedure.actions"
@@ -101,6 +102,7 @@ class PolicyScoring(TemplatePilot):
         }
 
     def binding(self, request):
+        """Fingerprint of what Luna was shown. Saved answers only count if it matches."""
         return digest(
             [
                 VERSION,
@@ -122,6 +124,12 @@ class PolicyScoring(TemplatePilot):
         )
 
     def task(self, request, *, audit=False, repair=False):
+        """The prompt and JSON schema for one Luna pass over the whole call.
+
+        `audit` adds the audit instructions. `repair` is for a retry after an
+        incomplete answer, so it fixes the number of checks and the allowed
+        request turns in the schema.
+        """
         policies = self.policies(request)
         events = request.conversation["events"]
         checks = {
@@ -204,6 +212,11 @@ class PolicyScoring(TemplatePilot):
         return payload, schema
 
     def proposals(self, request, response):
+        """Validate one Luna answer.
+
+        Raises instead of scoring if the answer is incomplete or cites a turn
+        or policy it wasn't given.
+        """
         if not isinstance(response, dict) or set(response) != {
             "category",
             "request_turns",
@@ -259,6 +272,7 @@ class PolicyScoring(TemplatePilot):
         return category, set(anchors), checks
 
     def _agreed_review(self, request, first, second):
+        """Both passes have to pick the same category and share a request turn."""
         category, first_anchors, proposed = self.proposals(request, first)
         other_category, second_anchors, reviewed = self.proposals(request, second)
         anchors = first_anchors & second_anchors
@@ -272,6 +286,11 @@ class PolicyScoring(TemplatePilot):
         return None
 
     def _evidence_task(self, request, review, policies):
+        """Ask for proof of the policy checks both passes agree on.
+
+        Only checks with the same scored outcome and the same policies in both
+        passes, where every policy is about this category, are sent.
+        """
         category, anchors, proposed, reviewed = review
         candidates = {}
         for rule, check in proposed.items():
@@ -507,6 +526,8 @@ class PolicyScoring(TemplatePilot):
         findings.update(
             self._verified_policy_evidence(request, case, review, policies, scoped)
         )
+        # Evidence the local checks already proved wins over an unresolved Luna
+        # result. If they disagree, the check goes back to unresolved.
         for rule, proof in scoped.items():
             if rule not in findings or findings[rule][0] == "unresolved":
                 findings[rule] = proof
