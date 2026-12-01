@@ -126,3 +126,37 @@ async def test_an_answer_can_come_back_after_being_replaced(session, data):  # n
     ]
     old, new = drafts[VERIFIED_PROMO_KEY].id, drafts[PROMO_PREFIX + "30"].id
     assert replaced == [(new, old), (old, new)]
+
+
+async def replace_7_with_30(session, data):  # noqa: F811
+    await add_dated_calls(session, data, [7] * 30, first=90000)
+    await run_import(session)
+    await add_dated_calls(session, data, [30] * 20, first=91000, hour=30)
+    await run_import(session)
+    return await stored_drafts(session)
+
+
+async def test_managers_see_what_an_answer_replaced(session, data):  # noqa: F811
+    drafts = await replace_7_with_30(session, data)
+    old, new = drafts[VERIFIED_PROMO_KEY], drafts[PROMO_PREFIX + "30"]
+    async with pilot_client(session, SETTINGS) as client:
+        detail = await client.get(
+            f"/api/manager/knowledge/drafts/{new.id}", headers=APPROVER
+        )
+        listed = await client.get("/api/manager/knowledge/drafts", headers=APPROVER)
+        replaced = await client.get(
+            f"/api/manager/knowledge/drafts/{old.id}", headers=APPROVER
+        )
+    notice = detail.json()["entry"]["update"]
+    assert notice["replacedDraftId"] == str(old.id)
+    assert notice["replacedAnswer"] == old.answer_text
+    assert notice["support"] == 20
+    assert notice["callsChangedAt"].startswith("2026-01-")
+    [row] = [row for row in listed.json() if row["id"] == str(new.id)]
+    assert row["update"] == notice
+
+    # The old answer shows why it was rejected.
+    decision = replaced.json()["entry"]["decision"]
+    assert decision["managerName"] == "System"
+    assert decision["reason"].startswith("Replaced automatically: since Jan")
+    assert replaced.json()["entry"]["update"] is None

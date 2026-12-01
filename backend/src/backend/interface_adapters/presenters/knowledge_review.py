@@ -21,11 +21,13 @@ from backend.interface_adapters.records import (
     KnowledgeConflict,
     KnowledgeDraft,
     KnowledgeDraftEntryMatch,
+    KnowledgeUpdate,
 )
 from backend.schemas.knowledge_review import (
     ConversationPassage,
     EntryMatch,
     KnowledgeDecision,
+    KnowledgeUpdateNotice,
     PossibleConflict,
 )
 from backend.schemas.knowledge_review import KnowledgeDraft as KnowledgeDraftSchema
@@ -62,6 +64,23 @@ def _decision(draft: KnowledgeDraft) -> KnowledgeDecision | None:
     )
 
 
+def draft_title(draft: KnowledgeDraft) -> str:
+    return draft.title or draft.question or draft.topic.name
+
+
+def _update_notice(
+    update: KnowledgeUpdate, replaced: KnowledgeDraft
+) -> KnowledgeUpdateNotice:
+    return KnowledgeUpdateNotice(
+        replaced_draft_id=str(update.replaced_draft_id),
+        replaced_title=draft_title(replaced),
+        replaced_answer=replaced.answer_text,
+        calls_changed_at=iso_timestamp(update.calls_changed_at),
+        support=update.support,
+        total=update.total,
+    )
+
+
 def draft_version(draft):
     # Content-bound: a changed answer or reference requires another review.
     content = [
@@ -92,6 +111,7 @@ def draft_schema(
     conflicts: list[KnowledgeConflict],
     matches: list[KnowledgeDraftEntryMatch],
     authored_policy_version: str | None = None,
+    update: tuple[KnowledgeUpdate, KnowledgeDraft] | None = None,
 ) -> KnowledgeDraftSchema:
     passages = [
         ConversationPassage(
@@ -127,7 +147,7 @@ def draft_schema(
     )
     return KnowledgeDraftSchema(
         id=str(draft.id),
-        title=draft.title or draft.question or draft.topic.name,
+        title=draft_title(draft),
         topic=draft.topic.name,
         kind="knowledge",
         status=STATUS_NAMES[draft.status],
@@ -206,4 +226,5 @@ def draft_schema(
             for match in matches
         ],
         ml_verification=draft.ml_verification,
+        update=_update_notice(*update) if update else None,
     )

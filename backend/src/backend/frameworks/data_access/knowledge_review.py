@@ -46,8 +46,10 @@ from backend.frameworks.database.models import (
     KnowledgeDraft,
     KnowledgeDraftEntryMatch,
     KnowledgeReview,
+    KnowledgeUpdate,
     OrganizationMembership,
     ReviewAction,
+    UpdateStatus,
     knowledge_draft_conversations,
 )
 from backend.interface_adapters.ports import RecordNotFoundError
@@ -121,6 +123,34 @@ async def _group_counts(
     }
 
 
+async def _open_updates(
+    session: AsyncSession, organization_id: int, drafts: list[KnowledgeDraft]
+) -> dict[int, tuple[KnowledgeUpdate, KnowledgeDraft]]:
+    """The latest open update on each approved draft, with the answer it replaced.
+
+    Once the new answer isn't approved any more there's nothing left to review.
+    """
+    approved = [draft.id for draft in drafts if draft.status is DraftStatus.APPROVED]
+    if not approved:
+        return {}
+    rows = await session.execute(
+        select(KnowledgeUpdate, KnowledgeDraft)
+        .join(
+            KnowledgeDraft,
+            (KnowledgeDraft.organization_id == KnowledgeUpdate.organization_id)
+            & (KnowledgeDraft.id == KnowledgeUpdate.replaced_draft_id),
+        )
+        .where(
+            KnowledgeUpdate.organization_id == organization_id,
+            KnowledgeUpdate.draft_id.in_(approved),
+            KnowledgeUpdate.status == UpdateStatus.OPEN,
+        )
+        .options(selectinload(KnowledgeDraft.topic))
+        .order_by(KnowledgeUpdate.id)
+    )
+    return {update.draft_id: (update, replaced) for update, replaced in rows}
+
+
 class DatabaseKnowledgeReviewProvider:
     def __init__(self, sessions: SessionFactory, authored_policies: AuthoredPolicies):
         self._sessions = sessions
@@ -175,6 +205,7 @@ class DatabaseKnowledgeReviewProvider:
             ):
                 matches[match.draft_id].append(match)
         counts = await _group_counts(session, organization_id, drafts)
+        updates = await _open_updates(session, organization_id, drafts)
         return [
             draft_schema(
                 draft,
@@ -182,6 +213,7 @@ class DatabaseKnowledgeReviewProvider:
                 conflicts[draft.id],
                 matches[draft.id],
                 authored_policy_version=self._authored_policies.version_for(draft),
+                update=updates.get(draft.id),
             )
             for draft in drafts
         ]
