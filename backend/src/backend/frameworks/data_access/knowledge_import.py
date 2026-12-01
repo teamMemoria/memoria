@@ -49,6 +49,7 @@ from backend.entities.knowledge_import import (
     _text,
     check_output,
 )
+from backend.entities.knowledge_updates import may_replace
 from backend.entities.policies import pinned_draft_reference
 from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.clock import utc_now
@@ -92,6 +93,20 @@ def _started_at(day: date | None, at: datetime | None) -> datetime | None:
     if day is not None:
         return datetime.combine(day, time.min, UTC)
     return at
+
+
+async def _approved_alternatives(session, draft) -> list[KnowledgeDraft]:
+    """Other approved answers in the draft's topic."""
+    return list(
+        await session.scalars(
+            select(KnowledgeDraft).where(
+                KnowledgeDraft.organization_id == draft.organization_id,
+                KnowledgeDraft.topic_id == draft.topic_id,
+                KnowledgeDraft.id != draft.id,
+                KnowledgeDraft.status == DraftStatus.APPROVED,
+            )
+        )
+    )
 
 
 @dataclass
@@ -200,6 +215,9 @@ class KnowledgeImportService:
                 continue
             support, total = item["agreement"]
             await session.refresh(draft, ["topic"])
+            replaced = await _approved_alternatives(session, draft)
+            if not may_replace(bool(replaced), "changed_at" in item):
+                continue
             conflict, manager_changed = (
                 await session.execute(
                     select(open_conflict(draft), MANAGER_CHANGED_DRAFT).where(

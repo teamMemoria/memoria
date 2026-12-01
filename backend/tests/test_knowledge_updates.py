@@ -6,7 +6,7 @@ from sqlalchemy import select, update
 
 from backend.core.config import Settings
 from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
-from backend.frameworks.database.models import Conversation, KnowledgeDraft
+from backend.frameworks.database.models import Conversation, DraftStatus, KnowledgeDraft
 from tests.test_knowledge_import import (  # noqa: F401 (data is a fixture)
     APPROVER,
     add_promo_calls,
@@ -49,3 +49,15 @@ async def test_the_pilot_puts_calls_in_the_order_they_happened(session, data):  
     # Over all 120 calls, 7 days still wins. Since the change, 30 days does.
     assert PROMO_PREFIX + "30" in drafts
     assert VERIFIED_PROMO_KEY not in drafts
+
+
+async def test_an_approved_answer_isnt_doubled_up_without_a_change(session, data):  # noqa: F811
+    await add_promo_calls(session, data, [7] * 10)
+    await run_import(session)
+    # Undated calls can't show a change, so 30 days has to wait for a Manager
+    # even though it now has over 70% of the calls.
+    await add_promo_calls(session, data, [30] * 24, first=91000)
+    await run_import(session)
+    drafts = await stored_drafts(session)
+    assert drafts[VERIFIED_PROMO_KEY].status is DraftStatus.APPROVED
+    assert drafts[PROMO_PREFIX + "30"].status is DraftStatus.PENDING
