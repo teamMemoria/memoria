@@ -38,7 +38,7 @@ from backend.frameworks.data_access.knowledge_approval import (
     open_conflict,
 )
 from backend.frameworks.data_access.knowledge_health import settle_topic_dispute
-from backend.frameworks.data_access.knowledge_import import IMPORT_LOCK
+from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     DraftStatus,
     EntryStatus,

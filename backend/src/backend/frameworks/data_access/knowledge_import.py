@@ -62,6 +62,7 @@ from backend.frameworks.data_access.knowledge_approval import (
     approve_draft,
     open_conflict,
 )
+from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     Conversation,
     DraftStatus,
@@ -78,10 +79,6 @@ from backend.frameworks.database.models import (
 )
 from backend.interface_adapters.ports import RecordNotFoundError
 from backend.use_cases.knowledge import KnowledgeImportInteractor
-
-# PostgreSQL lock namespace; deliberately outside the business rules.
-IMPORT_LOCK = 7901
-
 
 MANAGER_CHANGED_DRAFT = KnowledgeDraft.reviews.any(
     KnowledgeReview.action.in_((ReviewAction.EDITED, ReviewAction.UNAPPROVED))
