@@ -1,0 +1,51 @@
+"""Answers that change over time in the Layer 2 pilot."""
+
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select, update
+
+from backend.core.config import Settings
+from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
+from backend.frameworks.database.models import Conversation, KnowledgeDraft
+from tests.test_knowledge_import import (  # noqa: F401 (data is a fixture)
+    APPROVER,
+    add_promo_calls,
+    data,
+    pilot_client,
+)
+
+START = datetime(2026, 1, 5, tzinfo=UTC)
+SETTINGS = Settings(app_env="test", knowledge_draft_threshold=10)
+IMPORTS = "/api/manager/knowledge/imports"
+
+
+async def add_dated_calls(session, data, values, first, hour=0):  # noqa: F811
+    """Promo calls an hour apart, starting `hour` hours after START."""
+    conversations = await add_promo_calls(session, data, values, first=first)
+    for offset, conversation in enumerate(conversations):
+        await session.execute(
+            update(Conversation)
+            .where(Conversation.original_id == str(conversation["id"]))
+            .values(synthetic_started_at=START + timedelta(hours=hour + offset))
+        )
+    await session.commit()
+
+
+async def run_import(session):
+    async with pilot_client(session, SETTINGS) as client:
+        response = await client.post(IMPORTS, headers=APPROVER)
+        assert response.status_code == 200, response.text
+    session.expunge_all()
+
+
+async def stored_drafts(session):
+    return {d.source_key: d for d in await session.scalars(select(KnowledgeDraft))}
+
+
+async def test_the_pilot_puts_calls_in_the_order_they_happened(session, data):  # noqa: F811
+    await add_dated_calls(session, data, [7] * 100 + [30] * 20, first=90000)
+    await run_import(session)
+    drafts = await stored_drafts(session)
+    # Over all 120 calls, 7 days still wins. Since the change, 30 days does.
+    assert PROMO_PREFIX + "30" in drafts
+    assert VERIFIED_PROMO_KEY not in drafts

@@ -20,7 +20,7 @@ distinct-conversation counts.
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, date, datetime, time
 from functools import partial
 from typing import Any
 
@@ -87,6 +87,13 @@ MANAGER_CHANGED_DRAFT = KnowledgeDraft.reviews.any(
 )
 
 
+def _started_at(day: date | None, at: datetime | None) -> datetime | None:
+    """When the call happened: the source's real date if it has one."""
+    if day is not None:
+        return datetime.combine(day, time.min, UTC)
+    return at
+
+
 @dataclass
 class KnowledgeImportService:
     sessions: SessionFactory
@@ -112,8 +119,12 @@ class KnowledgeImportService:
             )
 
             async with self.sessions() as session:
-                sources = await session.scalars(
-                    select(Conversation.canonical_evidence)
+                rows = await session.execute(
+                    select(
+                        Conversation.canonical_evidence,
+                        Conversation.conversation_date,
+                        Conversation.synthetic_started_at,
+                    )
                     .join(Organization, Organization.id == Conversation.organization_id)
                     .where(
                         Organization.slug == scope,
@@ -129,7 +140,10 @@ class KnowledgeImportService:
                     )
                     .order_by(Conversation.original_id)
                 )
-                conversations = [validate_prepared(source) for source in sources]
+                conversations = [
+                    {**validate_prepared(source), "started_at": _started_at(day, at)}
+                    for source, day, at in rows
+                ]
             return await asyncio.to_thread(self.generate, scope, conversations)
 
         store = partial(
