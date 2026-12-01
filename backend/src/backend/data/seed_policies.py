@@ -7,7 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.config import get_settings
 from backend.entities.policies import AUTHORED_POLICY_PREFIX
 from backend.frameworks.data_access.authored_policies import (
     authored_answer,
@@ -19,7 +18,7 @@ from backend.frameworks.database.models import (
     Organization,
     Topic,
 )
-from backend.frameworks.database.session import create_database
+from backend.frameworks.database.session import script_session
 
 
 async def seed_demo_policies(session: AsyncSession, organization_slug: str) -> int:
@@ -71,12 +70,8 @@ async def seed_demo_policies(session: AsyncSession, organization_slug: str) -> i
 
 
 async def run(organization_slug: str) -> None:
-    database = create_database(get_settings().database_url)
-    try:
-        async with database.sessions() as session, session.begin():
-            created = await seed_demo_policies(session, organization_slug)
-    finally:
-        await database.close()
+    async with script_session() as session, session.begin():
+        created = await seed_demo_policies(session, organization_slug)
 
     print(f"Created {created} pending Layer 1 policies in {organization_slug}.")
 
