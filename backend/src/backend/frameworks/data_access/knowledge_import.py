@@ -20,7 +20,7 @@ distinct-conversation counts.
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, date, datetime, time
 from functools import partial
 from typing import Any
 
@@ -49,6 +49,7 @@ from backend.entities.knowledge_import import (
     _text,
     check_output,
 )
+from backend.entities.knowledge_updates import may_replace
 from backend.entities.policies import pinned_draft_reference
 from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.clock import utc_now
@@ -61,6 +62,8 @@ from backend.frameworks.data_access.knowledge_approval import (
     approve_draft,
     open_conflict,
 )
+from backend.frameworks.data_access.knowledge_updates import replace_answers
+from backend.frameworks.data_access.locks import IMPORT_LOCK
 from backend.frameworks.database.models import (
     Conversation,
     DraftStatus,
@@ -78,13 +81,37 @@ from backend.frameworks.database.models import (
 from backend.interface_adapters.ports import RecordNotFoundError
 from backend.use_cases.knowledge import KnowledgeImportInteractor
 
-# PostgreSQL lock namespace; deliberately outside the business rules.
-IMPORT_LOCK = 7901
-
-
 MANAGER_CHANGED_DRAFT = KnowledgeDraft.reviews.any(
     KnowledgeReview.action.in_((ReviewAction.EDITED, ReviewAction.UNAPPROVED))
 )
+# Rejected, but only by the System when a newer answer replaced it.
+REPLACED_DRAFT = (KnowledgeDraft.status == DraftStatus.REJECTED) & ~(
+    KnowledgeDraft.reviews.any(
+        (KnowledgeReview.action == ReviewAction.REJECTED)
+        & KnowledgeReview.reviewer_membership_id.is_not(None)
+    )
+)
+
+
+def _started_at(day: date | None, at: datetime | None) -> datetime | None:
+    """When the call happened: the source's real date if it has one."""
+    if day is not None:
+        return datetime.combine(day, time.min, UTC)
+    return at
+
+
+async def _approved_alternatives(session, draft) -> list[KnowledgeDraft]:
+    """Other approved answers in the draft's topic."""
+    return list(
+        await session.scalars(
+            select(KnowledgeDraft).where(
+                KnowledgeDraft.organization_id == draft.organization_id,
+                KnowledgeDraft.topic_id == draft.topic_id,
+                KnowledgeDraft.id != draft.id,
+                KnowledgeDraft.status == DraftStatus.APPROVED,
+            )
+        )
+    )
 
 
 @dataclass
@@ -112,8 +139,12 @@ class KnowledgeImportService:
             )
 
             async with self.sessions() as session:
-                sources = await session.scalars(
-                    select(Conversation.canonical_evidence)
+                rows = await session.execute(
+                    select(
+                        Conversation.canonical_evidence,
+                        Conversation.conversation_date,
+                        Conversation.synthetic_started_at,
+                    )
                     .join(Organization, Organization.id == Conversation.organization_id)
                     .where(
                         Organization.slug == scope,
@@ -129,7 +160,10 @@ class KnowledgeImportService:
                     )
                     .order_by(Conversation.original_id)
                 )
-                conversations = [validate_prepared(source) for source in sources]
+                conversations = [
+                    {**validate_prepared(source), "started_at": _started_at(day, at)}
+                    for source, day, at in rows
+                ]
             return await asyncio.to_thread(self.generate, scope, conversations)
 
         store = partial(
@@ -186,6 +220,9 @@ class KnowledgeImportService:
                 continue
             support, total = item["agreement"]
             await session.refresh(draft, ["topic"])
+            replaced = await _approved_alternatives(session, draft)
+            if not may_replace(bool(replaced), "changed_at" in item):
+                continue
             conflict, manager_changed = (
                 await session.execute(
                     select(open_conflict(draft), MANAGER_CHANGED_DRAFT).where(
@@ -216,6 +253,15 @@ class KnowledgeImportService:
             entry.approved_review.note = (
                 f"Automatically approved: {support}/{total} calls agreed."
             )
+            if replaced:
+                await replace_answers(
+                    session,
+                    membership,
+                    draft,
+                    replaced,
+                    datetime.fromisoformat(item["changed_at"]),
+                    (support, total),
+                )
 
     async def _store_drafts(
         self,
@@ -261,6 +307,7 @@ class KnowledgeImportService:
                     select(
                         KnowledgeDraft,
                         MANAGER_CHANGED_DRAFT,
+                        REPLACED_DRAFT,
                     )
                     .where(
                         KnowledgeDraft.organization_id == organization.id,
@@ -275,12 +322,12 @@ class KnowledgeImportService:
                     .with_for_update()
                 )
             ).one_or_none()
-            existing, manager_changed = (
-                existing_row if existing_row is not None else (None, False)
+            existing, manager_changed, replaced = (
+                existing_row if existing_row is not None else (None, False, False)
             )
             if existing is not None and (
                 manager_changed
-                or existing.status is not DraftStatus.PENDING
+                or (existing.status is not DraftStatus.PENDING and not replaced)
                 or (
                     self.source_prefix == CONSENSUS_PREFIX
                     and not draft_id.startswith(CONSENSUS_PREFIX)
@@ -366,8 +413,15 @@ class KnowledgeImportService:
                 result.created += 1
             else:
                 row = existing
+                if replaced:
+                    # The calls are back to an answer the System replaced, so
+                    # it's a draft again and can be approved like any other.
+                    row.status = DraftStatus.PENDING
                 same = (
-                    all(getattr(row, key) == value for key, value in content.items())
+                    not replaced
+                    and all(
+                        getattr(row, key) == value for key, value in content.items()
+                    )
                     and self._passage_rows(row) == passage_rows
                     and sorted(c.id for c in row.supporting_conversations) == sources
                 )

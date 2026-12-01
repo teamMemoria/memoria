@@ -73,6 +73,14 @@ class ResolutionStatus(StrEnum):
     RESOLVED = "resolved"
 
 
+class UpdateStatus(StrEnum):
+    """Whether a Manager has looked at an answer an import replaced."""
+
+    OPEN = "open"
+    KEPT = "kept"
+    REVERTED = "reverted"
+
+
 class DraftStatus(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"

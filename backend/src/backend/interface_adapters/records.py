@@ -149,6 +149,13 @@ class KnowledgeConflict(Protocol):
     other_entry_id: int | None
 
 
+class KnowledgeUpdate(Protocol):
+    replaced_draft_id: int
+    calls_changed_at: datetime
+    support: int
+    total: int
+
+
 class KnowledgeDraftEntryMatch(Protocol):
     entry_id: int
     kind: str
