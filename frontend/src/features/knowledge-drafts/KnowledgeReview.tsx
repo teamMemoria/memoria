@@ -37,6 +37,7 @@ import { queueTabFor, queueTabs } from './draftsQueue'
 import { KnowledgeDocument } from './KnowledgeDocument'
 import { KnowledgeDraftEditor } from './KnowledgeDraftEditor'
 import { KnowledgeSources } from './KnowledgeSources'
+import { UpdateNotice } from './UpdateNotice'
 import './knowledge-drafts.css'
 
 const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' })
@@ -242,6 +243,16 @@ function ReviewContent({
           </Dialog>
         )}
       </header>
+      {entry.status === 'approved' && entry.update && (
+        <UpdateNotice
+          notice={entry.update}
+          entry={entry}
+          api={api}
+          managerId={managerId}
+          canReview={decisionAllowed}
+          onDecided={onDecided}
+        />
+      )}
       {api.decisionsAvailable === false && <Panel title="Decision">
         <p>Knowledge drafts are read-only in this demo. Approve and reject are not available yet.</p>
       </Panel>}
