@@ -82,6 +82,13 @@ FAQ_LIMIT = "Procedure score covers the FAQ search step only. Product selection,
 
 
 class TemplatePilot:
+    """Scores ABCD calls with the check templates and points from the catalogue.
+
+    Each call is routed to one category. Checks are filled from the call's own
+    evidence and the saved references, and anything the pilot can't establish
+    stays unresolved and earns no points.
+    """
+
     def __init__(self, config: Mapping, *, luna=None, luna_followup=None):
         self.common = config["common"]
         self.templates = self.common["check_templates"]
@@ -102,6 +109,11 @@ class TemplatePilot:
         return self._assessment(request, *self._evaluate_local(request))
 
     def _evaluate_local(self, request):
+        """Route the call and build its category rows.
+
+        Promo code questions come first, then extension refusals, Gold
+        extensions and FAQ searches. Anything else goes to _observed_report.
+        """
         if request.canonical_evidence is None:
             raise AnalysisUnavailableError(
                 "The pilot requires canonical ABCD training evidence."
@@ -290,6 +302,12 @@ class TemplatePilot:
         )
 
     def _observed_report(self, request):
+        """Calls none of the specific pilots match.
+
+        Uses the observed workflow if there is one. Otherwise it tries Luna's
+        reviewed category, then a single matching scoped guideline, then the
+        fulfilment routing, and gives up if none of those fit.
+        """
         events = request.conversation["events"]
         version = "observed-pilot-v1"
         if (observed := observed_workflow(events)) is None:
@@ -428,6 +446,9 @@ class TemplatePilot:
         questions=None,
         limits=None,
     ):
+        # Each source below only fills checks that are still unresolved, so it
+        # never overwrites an earlier result. The version string records which
+        # sources were used.
         category = self.categories[category_id]
         if (review := self._luna_entry(request)) and review["category"] == category_id:
             checks = self._add_luna_checks(request, category, checks, review)
@@ -583,6 +604,8 @@ class TemplatePilot:
                 if faq_only and name == "procedure"
                 else (questions or {}).get(part, self.templates[part]["question"])
             )
+            # A split check shares its points between its parts, but only when
+            # every part has a result.
             parts = CHECK_SPLITS.get(part, {})
             if parts and parts.keys() <= outcomes.keys():
                 maximum = item["points"] / len(parts)
@@ -602,6 +625,8 @@ class TemplatePilot:
         breaches = [c for c in applicable if c["outcome"] == "breach"]
         unknown = [c for c in applicable if c["outcome"] == "unresolved"]
         totals = score_checks(checks)
+        # Any breach needs review. Otherwise a single unresolved check, or no
+        # applicable checks at all, means the metric can't be assessed.
         verdict = (
             "needs-review"
             if breaches
@@ -644,6 +669,7 @@ class TemplatePilot:
 
     @staticmethod
     def _scored_check(check_id, rule, question, maximum, outcomes):
+        """One scored check. A rule with no result is unresolved and earns nothing."""
         outcome, explanation, citations = outcomes.get(
             rule,
             (
