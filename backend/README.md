@@ -17,6 +17,8 @@ MEMORIA_APP_ENV=development uv run uvicorn backend.main:app --reload
 
 Set `DATABASE_URL` in `backend/.env` if you use a different local database. The API serves [readiness](http://localhost:8000/ready) and [OpenAPI docs](http://localhost:8000/docs) on port 8000.
 
+`uv sync` installs the sibling `ml/` package as an editable path dependency. Keep both directories in the checkout and use the repository root as the Docker build context.
+
 ## Work with demo data
 
 `setup-demo` imports conversations, assigns topics and synthetic dates, seeds profiles, and loads the five Layer 1 policies as pending drafts. Re-running setup updates existing records. It preserves policy reviews and approvals.

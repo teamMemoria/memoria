@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import httpx
 import pytest
-from ml.test_evidence import prepared
+from ml.abcd import _source_metadata, prepare_dataset
 from sqlalchemy import select
 
 from backend.core.config import Settings
@@ -274,7 +274,16 @@ async def test_default_parser_rejects_scored_payload_without_configured_policy_v
 
 async def test_prepared_import_keeps_exact_evidence_and_ownership(session):
     data = await scoring_data(session)
-    evidence = prepared()
+    record = {
+        "convo_id": 7921,
+        "original": [
+            ["customer", "Can I return this order?"],
+            ["agent", "I can check the return options."],
+        ],
+    }
+    evidence = prepare_dataset(
+        {"train": [record], "dev": [], "test": []}, _source_metadata(), ("7921",)
+    )
     item = await import_prepared(
         session, data.northwind.id, data.alex_agent.id, evidence
     )

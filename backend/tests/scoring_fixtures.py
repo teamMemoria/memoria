@@ -3,7 +3,10 @@
 from backend.core.config import Settings
 from backend.entities.assessments import AnalysisRequest
 from backend.entities.guidelines import GUIDELINE_URL, GUIDELINES
-from backend.frameworks.data_access.scoring_setup import pilot_services
+from backend.frameworks.data_access.scoring_setup import (
+    load_scoring_catalogue,
+    pilot_services,
+)
 
 
 def events(pairs):
@@ -50,4 +53,5 @@ def scoring_request(
 
 
 def scoring_service():
-    return pilot_services(None, Settings(app_env="test", layer2_template_pilot=True))[0]
+    settings = Settings(app_env="test", layer2_template_pilot=True)
+    return pilot_services(None, settings, load_scoring_catalogue())[0]

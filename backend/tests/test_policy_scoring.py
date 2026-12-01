@@ -3,17 +3,20 @@ from dataclasses import replace
 
 import pytest
 
-from backend.core.config import Settings
 from backend.entities.assessments import AnalysisUnavailableError
 from backend.entities.guidelines import (
     GUIDELINES,
     OVERNIGHT,
     SHIPPING_FEE,
 )
-from backend.frameworks.data_access.scoring_setup import pilot_services
 from backend.interface_adapters.controllers.assessments import validate_payload
 from backend.interface_adapters.policy_review import PolicyScoring
-from tests.scoring_fixtures import approved_guideline, events, scoring_request
+from tests.scoring_fixtures import (
+    approved_guideline,
+    events,
+    scoring_request,
+    scoring_service,
+)
 
 
 def approved(key, identifier="7"):
@@ -26,7 +29,7 @@ def approved(key, identifier="7"):
 
 @pytest.fixture
 def case():
-    service, _ = pilot_services(None, Settings(app_env="test"))
+    service = scoring_service()
     cases = {}
     scorer = PolicyScoring(service.adapter, cases)
     request = scoring_request(
