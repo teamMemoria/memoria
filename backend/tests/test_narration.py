@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
+from backend.entities.identity import DEV_IDENTITIES, CurrentUser
 from backend.frameworks.fixtures.data import NORTHWIND
 from backend.frameworks.fixtures.providers import (
     create_fixture_providers,
@@ -13,6 +14,7 @@ from backend.frameworks.fixtures.providers import (
 )
 from backend.frameworks.narration import clip_identity, clip_key, read_clip, text_hash
 from backend.main import create_app
+from backend.schemas import DemoProfile
 from backend.schemas.reviews import FindingReviewDetail, TeamConversation
 
 ALEX = "agent-alex-morgan"
@@ -28,6 +30,39 @@ def store(directory, identity, content=b"ID3-test-generated-narration"):
         )
     )
     return content
+
+
+def write_archive(directory, call):
+    """A 25-card scorecard archive built from one fixture call, as the hosted demo uses."""
+    card = call.model_dump(by_alias=False)
+    card.update(
+        id="archive-id",
+        findings=[],
+        references=[],
+        agent_context=None,
+        review_request=None,
+        decision=None,
+        overall_scoring={
+            "score": 75,
+            "coverage": 100,
+            "profile_id": None,
+            "profile_version": None,
+            "reason": None,
+            "weights": None,
+        },
+        assessment_version={
+            "source_id": "0",
+            "as_of": "2026-11-01",
+            "rules": "test",
+            "scoring_method": "calibrated-simulation-midpoint-v1",
+            "transcript": "test",
+        },
+    )
+    for criterion in card["criteria"]:
+        criterion.update(finding_id=None, reference_id=None)
+    archive = directory / "scorecards.json"
+    archive.write_text(json.dumps([dict(card, source_id=str(i)) for i in range(25)]))
+    return archive
 
 
 @pytest.fixture
@@ -80,34 +115,7 @@ def test_hosted_demo_reads_narration_from_its_archive_directory(setup):
     content = store(hosted_cache, identity, b"ID3-test-hosted-narration")
     providers = client.app.state.providers
     call_id = call.id
-    card = call.model_dump(by_alias=False)
-    card.update(
-        id="archive-id",
-        findings=[],
-        references=[],
-        agent_context=None,
-        review_request=None,
-        decision=None,
-        overall_scoring={
-            "score": 75,
-            "coverage": 100,
-            "profile_id": None,
-            "profile_version": None,
-            "reason": None,
-            "weights": None,
-        },
-        assessment_version={
-            "source_id": "0",
-            "as_of": "2026-11-01",
-            "rules": "test",
-            "scoring_method": "calibrated-simulation-midpoint-v1",
-            "transcript": "test",
-        },
-    )
-    for criterion in card["criteria"]:
-        criterion.update(finding_id=None, reference_id=None)
-    archive = directory / "scorecards.json"
-    archive.write_text(json.dumps([dict(card, source_id=str(i)) for i in range(25)]))
+    archive = write_archive(directory, call)
 
     client = TestClient(
         create_app(
@@ -219,3 +227,75 @@ def test_cache_identity_covers_exact_unicode_text_role_voice_and_recipe(tmp_path
     for role in ["System action", "Unknown"]:
         with pytest.raises(ValueError):
             clip_identity("Some action", role, "am_michael")
+
+
+def test_hosted_demo_profile_picker_and_sign_in_use_the_seeded_ids(setup):
+    # The hosted demo: production, public demo, archived scorecards.
+    client, _, _, _, _, directory, call = setup
+    archive = write_archive(directory, call)
+
+    class Profiles:
+        async def list_profiles(self):
+            return [
+                DemoProfile(
+                    id="demo-agent-01",
+                    display_name=call.agent_name,
+                    role="agent",
+                    conversation_count=1,
+                ),
+                DemoProfile(
+                    id="demo-unlisted",
+                    display_name=call.agent_name,
+                    role="agent",
+                    conversation_count=1,
+                ),
+                DemoProfile(
+                    id="demo-manager-01", display_name="Manager", role="manager"
+                ),
+            ]
+
+    class Identities:
+        async def resolve(self, subject, organization_id=None):
+            people = {
+                "demo-agent-01": DEV_IDENTITIES[ALEX],
+                "demo-manager-01": DEV_IDENTITIES[MAYA],
+                "demo-unlisted": DEV_IDENTITIES[ALEX],
+            }
+            if subject not in people:
+                return None
+            return CurrentUser(subject, NORTHWIND, people[subject].permissions)
+
+    providers = replace(
+        client.app.state.providers, demo_profiles=Profiles(), identities=Identities()
+    )
+    hosted = TestClient(
+        create_app(
+            providers=providers,
+            settings=Settings(
+                app_env="production", public_demo=True, demo_scorecard_file=archive
+            ),
+        )
+    )
+
+    profiles = hosted.get("/api/demo/profiles").json()
+    assert [(p["id"], p["conversationCount"]) for p in profiles] == [
+        ("demo-agent-01", 25),
+        ("demo-manager-01", None),
+    ]
+
+    def status(path, user):
+        return hosted.get(path, headers={"X-Dev-User": user}).status_code
+
+    assert status("/api/agent/conversations", "demo-agent-01") == 200
+    # Signed in, then the archive decides what is visible: not an identity error.
+    assert status(f"/api/manager/conversations/{call.id}", "demo-manager-01") == 404
+    assert status("/api/agent/conversations", "demo-unlisted") == 401
+    assert status("/api/agent/conversations", ALEX) == 401
+    assert (
+        hosted.put(
+            f"/api/agent/conversations/{call.id}/context",
+            json={"text": "note"},
+            headers={"X-Dev-User": "demo-agent-01"},
+        ).status_code
+        == 405
+    )
