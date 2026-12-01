@@ -249,3 +249,58 @@ it('shows the saved rejection outcome without actions', async () => {
   await screen.findByText('Reason: Policy requires proof of purchase.')
   expect(actions().queryByRole('button')).toBeNull()
 })
+
+it('lets a Manager keep or revert an answer that replaced an older one', async () => {
+  const entry = await draftFixture(refund, {
+    status: 'approved',
+    update: {
+      replacedDraftId: 'KD-1', replacedTitle: 'Refund timing', replacedAnswer: 'Refunds take 10 days.',
+      callsChangedAt: '2026-01-05T00:00:00Z', support: 20, total: 26,
+    },
+  })
+  const reviewUpdate = vi.fn()
+    .mockRejectedValueOnce(new Error('stale'))
+    .mockResolvedValueOnce({ ...entry, update: null })
+  review(entry.id, { reviewUpdate, getForManager: async () => ({ entry, canDecide: true }) })
+  const notice = within(await screen.findByRole('region', { name: 'Updated automatically' }))
+  expect(notice.getByText(/20 of 26 calls/)).toBeTruthy()
+  expect(notice.getByText('Previous answer: Refunds take 10 days.')).toBeTruthy()
+
+  fireEvent.click(notice.getByRole('button', { name: 'Keep update' }))
+  expect(await notice.findByRole('alert')).toBeTruthy()
+  fireEvent.click(notice.getByRole('button', { name: 'Keep update' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Updated automatically' })).toBeNull())
+  expect(reviewUpdate).toHaveBeenCalledWith(manager.id, entry.id, 'keep', entry.version)
+})
+
+it('asks before reverting an automatic update', async () => {
+  const entry = await draftFixture(refund, {
+    status: 'approved',
+    update: {
+      replacedDraftId: 'KD-1', replacedTitle: 'Refund timing', replacedAnswer: 'Refunds take 10 days.',
+      callsChangedAt: '2026-01-05T00:00:00Z', support: 20, total: 26,
+    },
+  })
+  const reviewUpdate = vi.fn().mockResolvedValue({ ...entry, status: 'rejected', update: null })
+  review(entry.id, { reviewUpdate, getForManager: async () => ({ entry, canDecide: true }) })
+  const notice = within(await screen.findByRole('region', { name: 'Updated automatically' }))
+  fireEvent.click(notice.getByRole('button', { name: 'Revert' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(reviewUpdate).not.toHaveBeenCalled()
+  fireEvent.click(dialog.getByRole('button', { name: 'Revert' }))
+  await waitFor(() => expect(reviewUpdate).toHaveBeenCalledWith(manager.id, entry.id, 'revert', entry.version))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Updated automatically' })).toBeNull())
+})
+
+it('shows an automatic update without actions when decisions are off', async () => {
+  const entry = await draftFixture(refund, {
+    status: 'approved',
+    update: {
+      replacedDraftId: 'KD-1', replacedTitle: 'Refund timing', replacedAnswer: 'Refunds take 10 days.',
+      callsChangedAt: '2026-01-05T00:00:00Z', support: 20, total: 26,
+    },
+  })
+  review(entry.id, { reviewUpdate: vi.fn(), getForManager: async () => ({ entry, canDecide: false }) })
+  const notice = within(await screen.findByRole('region', { name: 'Updated automatically' }))
+  expect(notice.queryByRole('button')).toBeNull()
+})

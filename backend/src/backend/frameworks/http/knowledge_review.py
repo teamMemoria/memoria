@@ -1,4 +1,8 @@
-"""Manager routes for the knowledge draft queue: list, edit, import, approve, reject, unapprove."""
+"""Manager routes for the knowledge draft queue.
+
+List, edit, import, approve, reject, unapprove, and keep or revert an answer
+an import replaced.
+"""
 
 from dataclasses import asdict
 from typing import Annotated
@@ -25,6 +29,7 @@ from backend.schemas.knowledge_review import (
     KnowledgeImportResult,
     KnowledgeQueueCounts,
     KnowledgeReviewDetail,
+    UpdateReviewInput,
 )
 
 router = APIRouter(prefix="/api/manager/knowledge")
@@ -183,6 +188,39 @@ async def unapprove(
 ):
     """Withdraw published guidance and return its draft to pending review."""
     return await decide(draft_id, body, user, providers, "unapproved")
+
+
+@router.post("/drafts/{draft_id}/update/keep", response_model=KnowledgeDraft)
+async def keep_update(
+    draft_id: str,
+    body: UpdateReviewInput,
+    user: ApproverDep,
+    providers: ProvidersDep,
+):
+    """Keep an answer an import published over an older one."""
+    return await review_update(draft_id, body, user, providers, "kept")
+
+
+@router.post("/drafts/{draft_id}/update/revert", response_model=KnowledgeDraft)
+async def revert_update(
+    draft_id: str,
+    body: UpdateReviewInput,
+    user: ApproverDep,
+    providers: ProvidersDep,
+):
+    """Reject the new answer and bring back the one it replaced."""
+    return await review_update(draft_id, body, user, providers, "reverted")
+
+
+async def review_update(draft_id, body, user, providers, choice):
+    try:
+        return await review_provider(providers).review_update(
+            user.organization_id, user.user_id, draft_id, choice, body
+        )
+    except RecordNotFoundError:
+        raise HTTPException(404, "Knowledge draft not found") from None
+    except KnowledgeDecisionRejected as error:
+        raise HTTPException(409, str(error)) from None
 
 
 async def decide(draft_id, body, user, providers, outcome):

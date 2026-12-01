@@ -28,6 +28,7 @@ from backend.entities.results import (
     EntryStatus,
     ResolutionStatus,
     ReviewAction,
+    UpdateStatus,
 )
 from backend.frameworks.database.models.columns import str_enum
 from backend.frameworks.database.models.conversation import Conversation, Topic
@@ -179,7 +180,8 @@ class KnowledgeReview(Base):
         ),
         CheckConstraint(
             "(reviewer_membership_id IS NOT NULL AND initiated_by_membership_id IS NULL) OR "
-            "(reviewer_membership_id IS NULL AND initiated_by_membership_id IS NOT NULL AND action = 'approved')",
+            "(reviewer_membership_id IS NULL AND initiated_by_membership_id IS NOT NULL "
+            "AND action IN ('approved', 'rejected'))",
             name="knowledge_review_actor",
         ),
     )
@@ -392,4 +394,68 @@ class KnowledgeConflict(Base):
     )
 
 
-__all__ = ["DraftStatus", "EntryStatus", "ReviewAction"]
+class KnowledgeUpdate(Base):
+    """An approved answer an import replaced because the calls changed.
+
+    It stays open until a Manager keeps the new answer or reverts to the old
+    one. See entities/answer_changes.py for how a change is spotted.
+    """
+
+    __tablename__ = "knowledge_updates"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "draft_id"],
+            ["knowledge_drafts.organization_id", "knowledge_drafts.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "replaced_draft_id"],
+            ["knowledge_drafts.organization_id", "knowledge_drafts.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "reviewer_membership_id"],
+            ["organization_memberships.organization_id", "organization_memberships.id"],
+        ),
+        CheckConstraint(
+            "(status = 'open') = (reviewed_at IS NULL)",
+            name="ck_knowledge_update_review",
+        ),
+        Index("ix_knowledge_updates_draft", "organization_id", "draft_id"),
+        Index(
+            "ix_knowledge_updates_replaced_draft",
+            "organization_id",
+            "replaced_draft_id",
+        ),
+        Index(
+            "ix_knowledge_updates_reviewer",
+            "organization_id",
+            "reviewer_membership_id",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    # The new answer and the one it replaced.
+    draft_id: Mapped[int]
+    replaced_draft_id: Mapped[int]
+    # The first call that still counted once the answer changed.
+    calls_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Calls agreeing with the new answer, out of the calls since the change.
+    support: Mapped[int]
+    total: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    status: Mapped[UpdateStatus] = mapped_column(
+        str_enum(UpdateStatus, "knowledge_update_status"),
+        default=UpdateStatus.OPEN,
+        server_default=UpdateStatus.OPEN.value,
+    )
+    reviewer_membership_id: Mapped[int | None]
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+__all__ = ["DraftStatus", "EntryStatus", "ReviewAction", "UpdateStatus"]

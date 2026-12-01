@@ -15,6 +15,7 @@ from backend.entities.knowledge_import import (
     KnowledgePipelineUnavailableError,
     check_output,
 )
+from backend.entities.knowledge_updates import UpdateChoice, require_reviewable
 
 T = TypeVar("T")
 
@@ -31,6 +32,12 @@ class KnowledgeEditDataAccess(Protocol):
     async def save_edit(
         self, content: DraftContent, changes_guidance: bool, version: str
     ) -> None: ...
+
+
+class KnowledgeUpdateDataAccess(Protocol):
+    def update_state(self) -> tuple[bool, bool, str]: ...
+    async def keep(self) -> None: ...
+    async def revert(self) -> None: ...
 
 
 class KnowledgeInteractor:
@@ -53,6 +60,19 @@ class KnowledgeInteractor:
             await repository.save_edit(
                 updated, updated.changes_guidance(existing), version
             )
+
+
+class KnowledgeUpdateInteractor:
+    """A Manager keeping or reverting an answer an import replaced."""
+
+    async def execute(
+        self, choice: UpdateChoice, version: str, repository: KnowledgeUpdateDataAccess
+    ) -> None:
+        require_reviewable(*repository.update_state(), version)
+        if choice == "reverted":
+            await repository.revert()
+        else:
+            await repository.keep()
 
 
 class KnowledgeImportInteractor:

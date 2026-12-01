@@ -117,6 +117,8 @@ export function createHttpApis(baseUrl = '', simulation = false) {
       request(user, `${draftPath(id)}/approve`, { verifiedReferenceUrl, version, authoredPolicyVersion }, 'POST'),
     reject: (user, id, reason, version) => request(user, `${draftPath(id)}/reject`, { reason, version }, 'POST'),
     unapprove: (user, id, version) => request(user, `${draftPath(id)}/unapprove`, { version }, 'POST'),
+    reviewUpdate: (user, id, choice, version) =>
+      request(user, `${draftPath(id)}/update/${choice}`, { version }, 'POST'),
   }
   return {
     viewerApi,
