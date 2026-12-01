@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends
 
 from backend.entities.identity import CurrentUser, Permission
 from backend.frameworks.http.auth import require_permission
-from backend.frameworks.http.demo_scorecards import DemoScorecardsDep
 from backend.frameworks.http.dependencies import ProvidersDep
 from backend.schemas import Conversation
 
@@ -17,7 +16,7 @@ AgentDep = Annotated[
 
 @router.get("/conversations", response_model=list[Conversation])
 async def list_conversations(
-    user: AgentDep, providers: ProvidersDep, scorecards: DemoScorecardsDep
+    user: AgentDep, providers: ProvidersDep
 ) -> list[Conversation]:
     """The requester's own conversations, newest first. An agent with none gets []."""
     conversations = await providers.conversations.list_for_agent(
@@ -29,4 +28,4 @@ async def list_conversations(
         for conversation in conversations
         if conversation.agent_id == user.user_id
     ]
-    return scorecards.conversations(owned) if scorecards else owned
+    return owned

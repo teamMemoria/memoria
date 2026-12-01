@@ -7,7 +7,6 @@ are never shown to agents: the approved-knowledge routes read
 
 import json
 from collections import defaultdict
-from urllib.parse import urlparse
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,11 +14,14 @@ from sqlalchemy.orm import selectinload
 
 from backend.entities.identity import Permission
 from backend.entities.knowledge import (
+    DraftContent,
     DraftDecisionState,
     KnowledgeDecisionRejected,
     KnowledgeInput,
+    require_pending,
+    verified_attachment,
 )
-from backend.entities.policies import matches_verification
+from backend.entities.policies import pinned_draft_reference
 from backend.entities.results import ResolutionStatus
 from backend.frameworks.data_access.authored_policies import authored_policy_version
 from backend.frameworks.data_access.clock import utc_now
@@ -31,7 +33,10 @@ from backend.frameworks.data_access.database import (
     parse_id,
     unavailable_on_database_error,
 )
-from backend.frameworks.data_access.knowledge_approval import approve_draft
+from backend.frameworks.data_access.knowledge_approval import (
+    approve_draft,
+    open_conflict,
+)
 from backend.frameworks.data_access.knowledge_health import settle_topic_dispute
 from backend.frameworks.data_access.knowledge_import import IMPORT_LOCK
 from backend.frameworks.database.models import (
@@ -52,7 +57,6 @@ from backend.interface_adapters.presenters.knowledge_review import (
     _decision,
     draft_schema,
     draft_version,
-    pinned_draft_reference,
 )
 from backend.schemas.knowledge_review import (
     EditKnowledgeDraftInput,
@@ -250,158 +254,36 @@ class DatabaseKnowledgeReviewProvider:
 
     @unavailable_on_database_error
     async def edit_draft(
-        self,
-        organization_id: str,
-        user_id: str,
-        draft_id: str,
-        edit: EditKnowledgeDraftInput,
-    ) -> KnowledgeDraftSchema:
+        self, organization_id, user_id, draft_id, edit: EditKnowledgeDraftInput
+    ):
         async with self._sessions() as session:
-            membership = await _approver(session, organization_id, user_id)
-            await session.execute(
-                select(
-                    func.pg_advisory_xact_lock(IMPORT_LOCK, membership.organization_id)
-                )
+            tx = await self._locked_draft(session, organization_id, user_id, draft_id)
+            await KnowledgeInteractor().edit(
+                edit.version, DraftContent(edit.title, edit.question, edit.guidance), tx
             )
-            draft = await session.scalar(
-                select(KnowledgeDraft)
-                .where(
-                    KnowledgeDraft.organization_id == membership.organization_id,
-                    KnowledgeDraft.id == parse_id(draft_id),
-                )
-                .with_for_update()
-                .options(selectinload(KnowledgeDraft.topic))
-            )
-            if draft is None:
-                raise RecordNotFoundError("Knowledge draft not found")
-            if (
-                draft.status is not DraftStatus.PENDING
-                or draft_version(draft) != edit.version
-            ):
-                raise KnowledgeDecisionRejected(
-                    "Draft changed or already decided. Reload before editing."
-                )
-
-            title = (
-                None
-                if edit.title == (draft.question or draft.topic.name)
-                else edit.title
-            )
-            question = None if edit.question == draft.question else edit.question
-            if (title, question, edit.guidance) != (
-                draft.title,
-                draft.edited_question,
-                draft.answer_text,
-            ):
-                session.add(
-                    KnowledgeReview(
-                        organization_id=draft.organization_id,
-                        draft_id=draft.id,
-                        reviewer_membership_id=membership.id,
-                        action=ReviewAction.EDITED,
-                        note=json.dumps(
-                            {
-                                "version": edit.version,
-                                "title": draft.title
-                                or draft.question
-                                or draft.topic.name,
-                                "question": draft.edited_question or draft.question,
-                                "guidance": draft.answer_text,
-                                "verificationReference": draft.verification_reference,
-                            }
-                        ),
-                    )
-                )
-                if (question, edit.guidance) != (
-                    draft.edited_question,
-                    draft.answer_text,
-                ):
-                    draft.embedding = None
-                    draft.ml_verification = None
-                draft.title = title
-                draft.edited_question = question
-                draft.answer_text = edit.guidance
-                draft.verification_reference = None
-                draft.updated_at = utc_now()
-                await session.flush()
-
-            [updated] = await self._load(
-                session, membership.organization_id, [draft.id]
-            )
-            await session.commit()
-        return updated
+            return await self._commit_detail(tx)
 
     @unavailable_on_database_error
     async def attach_verification(self, organization_id, user_id, draft_id, reference):
         async with self._sessions() as session:
-            membership = await _approver(session, organization_id, user_id)
-            draft = await session.scalar(
-                select(KnowledgeDraft)
-                .where(
-                    KnowledgeDraft.organization_id == membership.organization_id,
-                    KnowledgeDraft.id == parse_id(draft_id),
-                )
-                .with_for_update()
+            tx = await self._locked_draft(session, organization_id, user_id, draft_id)
+            pending, version = tx.version_state()
+            require_pending(pending, version, reference.version)
+            draft = tx.draft
+            draft.verification_reference = verified_attachment(
+                draft.source_key,
+                draft.answer_text,
+                draft.edited_question,
+                reference.title,
+                reference.url,
+                reference.quote,
             )
-            if draft is None:
-                raise RecordNotFoundError("Knowledge draft not found")
-            if (
-                draft.status is not DraftStatus.PENDING
-                or draft_version(draft) != reference.version
-            ):
-                raise KnowledgeDecisionRejected(
-                    "Draft changed or already decided. Reload before reviewing."
-                )
-            try:
-                url = urlparse(reference.url)
-            except ValueError:
-                raise KnowledgeDecisionRejected(
-                    "Enter a valid verification source URL."
-                ) from None
-            if (
-                url.scheme not in {"http", "https"}
-                or not url.hostname
-                or url.username
-                or url.password
-                or not reference.title.strip()
-                or draft.edited_question is not None
-                or not matches_verification(
-                    draft.source_key, draft.answer_text, reference.quote, reference.url
-                )
-            ):
-                raise KnowledgeDecisionRejected(
-                    "Attach the exact quotation from the applicable independent guideline."
-                )
-            draft.verification_reference = {
-                "title": reference.title.strip(),
-                "url": reference.url,
-                "quote": reference.quote.strip(),
-            }
-            await session.commit()
-        return (await self.get_for_approver(organization_id, user_id, draft_id)).entry
+            return await self._commit_detail(tx)
 
     @unavailable_on_database_error
     async def decide(self, organization_id, user_id, draft_id, outcome, decision):
-        key = parse_id(draft_id)
         async with self._sessions() as session:
-            membership = await _approver(session, organization_id, user_id)
-            # Serialize with pipeline imports so newly discovered conflicts cannot race approval.
-            await session.execute(
-                select(
-                    func.pg_advisory_xact_lock(IMPORT_LOCK, membership.organization_id)
-                )
-            )
-            draft = await session.scalar(
-                select(KnowledgeDraft)
-                .where(
-                    KnowledgeDraft.organization_id == membership.organization_id,
-                    KnowledgeDraft.id == key,
-                )
-                .with_for_update()
-                .options(selectinload(KnowledgeDraft.topic))
-            )
-            if draft is None:
-                raise RecordNotFoundError("Knowledge draft not found")
+            tx = await self._locked_draft(session, organization_id, user_id, draft_id)
             await KnowledgeInteractor().execute(
                 KnowledgeInput(
                     outcome,
@@ -410,13 +292,35 @@ class DatabaseKnowledgeReviewProvider:
                     decision.reason,
                     decision.authored_policy_version,
                 ),
-                KnowledgeTransaction(session, draft, membership),
+                tx,
             )
-            [updated] = await self._load(
-                session, membership.organization_id, [draft.id]
-            )
-            await session.commit()
+            return await self._commit_detail(tx)
+
+    async def _commit_detail(self, tx):
+        await tx.session.flush()
+        [updated] = await self._load(
+            tx.session, tx.draft.organization_id, [tx.draft.id]
+        )
+        await tx.session.commit()
         return updated
+
+    async def _locked_draft(self, session, organization_id, user_id, draft_id):
+        membership = await _approver(session, organization_id, user_id)
+        await session.execute(
+            select(func.pg_advisory_xact_lock(IMPORT_LOCK, membership.organization_id))
+        )
+        draft = await session.scalar(
+            select(KnowledgeDraft)
+            .where(
+                KnowledgeDraft.organization_id == membership.organization_id,
+                KnowledgeDraft.id == parse_id(draft_id),
+            )
+            .with_for_update()
+            .options(selectinload(KnowledgeDraft.topic))
+        )
+        if draft is None:
+            raise RecordNotFoundError("Knowledge draft not found")
+        return KnowledgeTransaction(session, draft, membership)
 
 
 class KnowledgeTransaction:
@@ -424,24 +328,60 @@ class KnowledgeTransaction:
 
     def __init__(self, session, draft, membership):
         self.session, self.draft, self.membership = session, draft, membership
-        self.reference = draft.verification_reference or pinned_draft_reference(draft)
+        self.reference = pinned_draft_reference(
+            draft.source_key,
+            draft.answer_text,
+            draft.edited_question,
+            draft.verification_reference,
+            allow_legacy=True,
+        )
+
+    def version_state(self) -> tuple[bool, str]:
+        return self.draft.status is DraftStatus.PENDING, draft_version(self.draft)
+
+    def content(self) -> tuple[DraftContent, str, str | None]:
+        draft = self.draft
+        return (
+            DraftContent(draft.title, draft.edited_question, draft.answer_text),
+            draft.question or draft.topic.name,
+            draft.question,
+        )
+
+    async def save_edit(
+        self, content: DraftContent, changes_guidance: bool, version: str
+    ) -> None:
+        draft = self.draft
+        self.session.add(
+            KnowledgeReview(
+                organization_id=draft.organization_id,
+                draft_id=draft.id,
+                reviewer_membership_id=self.membership.id,
+                action=ReviewAction.EDITED,
+                note=json.dumps(
+                    {
+                        "version": version,
+                        "title": draft.title or draft.question or draft.topic.name,
+                        "question": draft.edited_question or draft.question,
+                        "guidance": draft.answer_text,
+                        "verificationReference": draft.verification_reference,
+                    }
+                ),
+            )
+        )
+        if changes_guidance:
+            draft.embedding = None
+            draft.ml_verification = None
+        draft.title = content.title
+        draft.edited_question = content.question
+        draft.answer_text = content.guidance
+        draft.verification_reference = None
+        draft.updated_at = utc_now()
 
     async def state(self):
-        draft, membership, session = self.draft, self.membership, self.session
-        conflicts = await session.scalar(
-            select(KnowledgeConflict.id)
-            .where(
-                KnowledgeConflict.organization_id == membership.organization_id,
-                KnowledgeConflict.lifecycle_status == ResolutionStatus.OPEN,
-                (KnowledgeConflict.draft_id == draft.id)
-                | (KnowledgeConflict.other_draft_id == draft.id),
-                KnowledgeConflict.status.in_(["possible_conflict", "unresolved"]),
-            )
-            .limit(1)
-        )
+        draft = self.draft
+        conflicts = await self.session.scalar(select(open_conflict(draft)))
         return DraftDecisionState(
-            draft.status == DraftStatus.PENDING,
-            draft_version(draft),
+            *self.version_state(),
             self.reference,
             bool(conflicts),
             bool(draft.duplicate_of_id),
@@ -465,8 +405,6 @@ class KnowledgeTransaction:
                 entry.approved_review.verified_reference_url = (
                     draft.verification_reference["url"]
                 )
-        elif decision.outcome == "unapproved":
-            await self._withdraw()
         else:
             draft.status = DraftStatus.REJECTED
             session.add(
@@ -479,7 +417,7 @@ class KnowledgeTransaction:
                 )
             )
 
-    async def _withdraw(self):
+    async def withdraw(self):
         session, draft, membership = self.session, self.draft, self.membership
         now = utc_now()
         withdrawn = list(

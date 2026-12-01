@@ -208,6 +208,9 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         assert (await client.post(IMPORT, headers=headers(MAYA))).json()[
             "unchanged"
         ] == 1
+        sources.append(await add_call(session, data, 210, 14))
+        refreshed = await client.post(IMPORT, headers=headers(MAYA))
+        assert refreshed.status_code == 200 and refreshed.json()["updated"] == 1
         drafts = (await client.get(DRAFTS, headers=headers(MAYA))).json()
         draft = next(
             d
@@ -216,7 +219,7 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         )
         assert draft["status"] == "draft" and draft["verificationReference"] is None
         assert set(draft["sourceConversationIds"]) == set(sources)
-        assert len(draft["passages"]) == 20
+        assert len(draft["passages"]) == 22
         base = f"{DRAFTS}/{draft['id']}"
         reference = {
             "title": "Northwind sample promotion policy",
@@ -254,7 +257,7 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         monkeypatch.setitem(
             _VERIFICATION_SOURCES,
             PROMO_PREFIX + "14",
-            (reference["quote"], reference["quote"], reference["url"]),
+            (draft["paragraphs"][0], reference["quote"], reference["url"]),
         )
         assert (await verify(reference)).status_code == 409
         current = (await client.get(base, headers=headers(MAYA))).json()["entry"]
@@ -307,7 +310,7 @@ async def test_layer2_manual_approval_and_persisted_template_assessment(
         policy_citation = next(
             cite for cite in scored_value["citations"] if cite["kind"] == "reference"
         )
-        assert policy_citation["quote"] == reference["quote"]
+        assert policy_citation["quote"] == draft["paragraphs"][0]
         assert policy_citation["reference_version"].startswith("review-")
         assert any(
             entry["id"] == policy_citation["reference_id"]

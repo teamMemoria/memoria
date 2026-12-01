@@ -1,11 +1,20 @@
 """Verify the exact policy answer and independent source for a draft."""
 
+import re
+
+from backend.entities import knowledge_import
 from backend.entities.guidelines import GUIDELINE_URL, GUIDELINES, PROMO_AGE
 
+PROMO_PREFIX = knowledge_import.PROMO_PREFIX
+SOURCE_PREFIX = knowledge_import.SOURCE_PREFIX
 AUTHORED_POLICY_PREFIX = "layer1-memoria-"
-SOURCE_PREFIX = "layer2-"
-PROMO_PREFIX = SOURCE_PREFIX + "promo-days-"
+# Duration from the independent typical-promo guideline.
 VERIFIED_PROMO_KEY = PROMO_PREFIX + "7"
+TYPICAL_PROMO_DURATION = re.compile(
+    r"standard promo codes (?:typically|usually|normally) "
+    r"(?:last|expire after|are valid for) ([1-9][0-9]{0,2}) days\.?",
+    re.IGNORECASE,
+)
 FAQ_KEY = SOURCE_PREFIX + "product-faq-search"
 FAQ_ANSWER = "Open Search FAQ for a product question covered by the FAQ."
 FAQ_QUOTE = "When you realize that the customer is asking something that can be found in the FAQ, click the [Search FAQ] button"
@@ -54,7 +63,13 @@ _VERIFICATION_SOURCES = {
 def verification_source(key: str | None, answer: str):
     """Return the authoritative source for this exact draft, if one is known."""
     source = _VERIFICATION_SOURCES.get(key or "")
-    return source if source and source[0] == answer else None
+    if source is None or source[0] == answer:
+        return source
+    if key == VERIFIED_PROMO_KEY:
+        duration = TYPICAL_PROMO_DURATION.fullmatch(answer.strip())
+        if duration and key == PROMO_PREFIX + duration[1]:
+            return source
+    return None
 
 
 def matches_verification(key, answer, quote, url):
@@ -68,3 +83,42 @@ def matches_verification(key, answer, quote, url):
             url == expected_url and tuple(actual_quote.splitlines()) == expected_quote
         )
     return url == expected_url and actual_quote == expected_quote
+
+
+def usable_reference(key, answer, reference=None, *, allow_legacy=False):
+    """Resolve the source matching this answer and citation."""
+    if reference is not None:
+        if matches_verification(
+            key, answer, reference.get("quote") or "", reference.get("url")
+        ):
+            return reference
+        # Older independently recorded references stored a title and URL only.
+        if (
+            allow_legacy
+            and key not in _VERIFICATION_SOURCES
+            and "quote" not in reference
+        ):
+            return reference
+        return None
+    source = verification_source(key, answer)
+    if source is None:
+        return None
+    _, quote, url = source
+    return {
+        "title": "ABCD publisher guideline",
+        "url": url,
+        "quote": "\n".join(quote) if isinstance(quote, tuple) else quote,
+    }
+
+
+def pinned_draft_reference(
+    key: str | None,
+    answer: str,
+    edited_question: str | None,
+    reference: dict[str, str] | None = None,
+    *,
+    allow_legacy: bool = False,
+) -> dict[str, str] | None:
+    if edited_question is not None:
+        return None
+    return usable_reference(key, answer, reference, allow_legacy=allow_legacy)

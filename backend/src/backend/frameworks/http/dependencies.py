@@ -1,7 +1,8 @@
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.interface_adapters.ports import Providers
@@ -13,6 +14,15 @@ def get_providers(request: Request) -> Providers:
 
 
 ProvidersDep = Annotated[Providers, Depends(get_providers)]
+
+
+def narration_cache(request: Request) -> Path:
+    return request.app.state.narration_cache
+
+
+def require_saved_calls(request: Request) -> None:
+    if request.app.state.call_writes_disabled:
+        raise HTTPException(405, "Simulation scorecards are read-only")
 
 
 async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:

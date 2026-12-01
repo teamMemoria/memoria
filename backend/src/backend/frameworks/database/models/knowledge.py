@@ -167,6 +167,21 @@ class KnowledgeReview(Base):
                 "organization_memberships.id",
             ],
         ),
+        ForeignKeyConstraint(
+            ["organization_id", "initiated_by_membership_id"],
+            ["organization_memberships.organization_id", "organization_memberships.id"],
+            name="fk_knowledge_review_initiator",
+        ),
+        Index(
+            "ix_knowledge_reviews_initiator",
+            "organization_id",
+            "initiated_by_membership_id",
+        ),
+        CheckConstraint(
+            "(reviewer_membership_id IS NOT NULL AND initiated_by_membership_id IS NULL) OR "
+            "(reviewer_membership_id IS NULL AND initiated_by_membership_id IS NOT NULL AND action = 'approved')",
+            name="knowledge_review_actor",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -177,7 +192,8 @@ class KnowledgeReview(Base):
     action: Mapped[ReviewAction] = mapped_column(
         str_enum(ReviewAction, "review_action")
     )
-    reviewer_membership_id: Mapped[int] = mapped_column(index=True)
+    reviewer_membership_id: Mapped[int | None] = mapped_column(index=True)
+    initiated_by_membership_id: Mapped[int | None]
     reviewed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -187,8 +203,9 @@ class KnowledgeReview(Base):
     organization: Mapped[Organization] = relationship(
         overlaps="draft,reviews,reviewer_membership"
     )
-    reviewer_membership: Mapped[OrganizationMembership] = relationship(
-        overlaps="draft,organization,reviews"
+    reviewer_membership: Mapped[OrganizationMembership | None] = relationship(
+        foreign_keys=[organization_id, reviewer_membership_id],
+        overlaps="draft,organization,reviews",
     )
     draft: Mapped[KnowledgeDraft] = relationship(
         back_populates="reviews", overlaps="organization,reviewer_membership"
