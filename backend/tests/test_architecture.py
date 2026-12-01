@@ -5,13 +5,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import ml
 import pytest
 
 from tests.architecture_rules import violations
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend/src/backend"
-ML_PACKAGE = ROOT / "ml/src/ml"
+ML_PACKAGE = Path(ml.__file__).parent
 
 
 def imports(path):
