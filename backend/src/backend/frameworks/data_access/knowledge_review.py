@@ -56,7 +56,6 @@ from backend.interface_adapters.ports import RecordNotFoundError
 from backend.interface_adapters.presenters.knowledge_review import (
     draft_schema,
     draft_version,
-    knowledge_decision,
 )
 from backend.schemas.knowledge_review import (
     EditKnowledgeDraftInput,
@@ -502,5 +501,4 @@ __all__ = [
     "KnowledgeDecisionRejected",
     "draft_schema",
     "draft_version",
-    "knowledge_decision",
 ]

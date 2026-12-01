@@ -38,8 +38,7 @@ STATUS_NAMES = {
 SPEAKERS_BY_VALUE = {speaker.value: name for speaker, name in SPEAKER_NAMES.items()}
 
 
-def knowledge_decision(draft: KnowledgeDraft) -> KnowledgeDecision | None:
-    """The Manager's latest approve or reject decision, or None while pending."""
+def _decision(draft: KnowledgeDraft) -> KnowledgeDecision | None:
     if draft.status is DraftStatus.PENDING:
         return None
     decisions = [
@@ -170,7 +169,7 @@ def draft_schema(
             is not None
         ),
         authored_policy_version=authored_policy_version,
-        decision=knowledge_decision(draft),
+        decision=_decision(draft),
         question=draft.edited_question or draft.question,
         layer=layer,
         distinct_conversation_count=distinct_conversations,
