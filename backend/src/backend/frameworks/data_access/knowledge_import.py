@@ -84,8 +84,9 @@ from backend.use_cases.knowledge import KnowledgeImportInteractor
 MANAGER_CHANGED_DRAFT = KnowledgeDraft.reviews.any(
     KnowledgeReview.action.in_((ReviewAction.EDITED, ReviewAction.UNAPPROVED))
 )
-# Rejected, but only by the System when a newer answer replaced it.
-REPLACED_DRAFT = (KnowledgeDraft.status == DraftStatus.REJECTED) & ~(
+# Rejected, but only ever by the System, never by a Manager. Such a draft can
+# come back if the calls suggest it again.
+SYSTEM_REJECTED_DRAFT = (KnowledgeDraft.status == DraftStatus.REJECTED) & ~(
     KnowledgeDraft.reviews.any(
         (KnowledgeReview.action == ReviewAction.REJECTED)
         & KnowledgeReview.reviewer_membership_id.is_not(None)
@@ -307,7 +308,7 @@ class KnowledgeImportService:
                     select(
                         KnowledgeDraft,
                         MANAGER_CHANGED_DRAFT,
-                        REPLACED_DRAFT,
+                        SYSTEM_REJECTED_DRAFT,
                     )
                     .where(
                         KnowledgeDraft.organization_id == organization.id,
