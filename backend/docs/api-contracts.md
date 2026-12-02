@@ -347,6 +347,34 @@ at the current data size; paging and filtering in SQL is the next step when it i
 
 Counts come from `get_agent_category_trends` in `backend/src/backend/frameworks/data_access/performance_trends.py`.
 
+### My Progress by topic
+
+Both routes use the Agent's stored organization and membership.
+
+| Method and path | Response |
+|---|---|
+| `GET /api/agent/progress/topics` | `{id, name, sourceDataset}[]` for the Agent's organization, including empty topics |
+| `GET /api/agent/progress/timeline?from=2026-11-04&to=2026-12-01&topicId=7` | Daily counts and per-category comparisons for that topic |
+
+The timeline requires both inclusive calendar dates and a positive `topicId`. It accepts up to
+366 days. Report days are UTC dates derived from the synthetic conversation timestamps.
+
+The response includes `agentId`, `agentName`, `topic`, `period: "day"`, `dateBasis: "synthetic"`,
+`window`, and `comparisons`. The window contains `from`, `to`, `callCount`, and one point per
+calendar day. Each point includes `start`, `end`, `callCount`, `hasResults`, `overall`, and
+the four `criteria`. Each criterion returns `id`, `title`, `counts`, `assessed`, and `passRate`.
+`passRate` is a fraction in [0, 1] and is null when there are no assessed findings. Dated calls
+awaiting findings count toward call totals. The findings retain separate cannot-assess counts.
+
+Each comparison includes `id`, `title`, `first`, `last`, and `passRateChangePp`. Each endpoint
+contains the actual assessed `date` and its criterion `result`. Endpoints are null when a
+category has no assessed days. A single assessed day fills both endpoints and leaves the change
+null. With two assessed days, change is the difference in percentage points between those endpoints.
+
+Missing identity returns `401`, wrong role returns `403`, an inaccessible topic or missing
+membership returns `404`, invalid or missing timeline parameters return `422`, and unavailable
+storage returns `503`. A valid selection with zero calls returns `200` with empty daily totals.
+
 ## Knowledge drafts from the pipeline
 
 `backend/src/backend/frameworks/data_access/knowledge_import.py` stores the knowledge pipeline's output

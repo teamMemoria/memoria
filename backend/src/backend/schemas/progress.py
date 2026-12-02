@@ -45,3 +45,48 @@ class AgentProgress(ApiModel):
     from_: date = Field(alias="from")
     to: date
     points: list[ProgressPoint]
+
+
+class ProgressTopic(ApiModel):
+    id: int
+    name: str
+    source_dataset: str
+
+
+class TimelineCriterion(CriterionProgress):
+    assessed: int
+    pass_rate: float | None
+
+
+class TimelinePoint(ProgressPoint):
+    criteria: list[TimelineCriterion]
+
+
+class TimelineWindow(ApiModel):
+    from_: date = Field(alias="from")
+    to: date
+    call_count: int
+    points: list[TimelinePoint]
+
+
+class TimelineEndpoint(ApiModel):
+    date: date
+    result: TimelineCriterion
+
+
+class TimelineComparison(ApiModel):
+    id: CriterionId
+    title: str
+    first: TimelineEndpoint | None
+    last: TimelineEndpoint | None
+    pass_rate_change_pp: float | None
+
+
+class ProgressTimeline(ApiModel):
+    agent_id: str
+    agent_name: str
+    topic: ProgressTopic
+    period: Literal["day"]
+    date_basis: Literal["synthetic"]
+    window: TimelineWindow
+    comparisons: list[TimelineComparison]

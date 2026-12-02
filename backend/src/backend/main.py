@@ -13,6 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.config import Settings
 from backend.data.demo_profiles import demo_profile_ids
 from backend.errors import ProviderUnavailableError
+from backend.frameworks.data_access import agent_progress_queries
+from backend.frameworks.data_access.agent_progress import (
+    DatabaseAgentProgressDataAccess,
+)
 from backend.frameworks.data_access.analysis import AnalysisRunsAdapter, AnalysisService
 from backend.frameworks.data_access.authored_policies import AuthoredPolicies
 from backend.frameworks.data_access.database import create_database_providers
@@ -36,6 +40,10 @@ from backend.frameworks.narration import DEFAULT_CACHE
 from backend.interface_adapters.demo_profiles import SeededDemoProfiles
 from backend.interface_adapters.ports import Providers
 from backend.use_cases.assessment_runs import AssessmentRunsInteractor
+from backend.use_cases.progress import (
+    AgentProgressInputBoundary,
+    AgentProgressInteractor,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +61,7 @@ def create_app(
     settings: Settings | None = None,
     analysis: AnalysisService | None = None,
     knowledge_import: KnowledgeImportService | None = None,
+    agent_progress: AgentProgressInputBoundary | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Call Assist", lifespan=lifespan)
     settings = settings or Settings()
@@ -74,6 +83,13 @@ def create_app(
         providers = create_database_providers(
             database.sessions, authored_policies=AuthoredPolicies.from_package()
         )
+        if agent_progress is None:
+            agent_progress = AgentProgressInteractor(
+                DatabaseAgentProgressDataAccess(
+                    database.sessions, agent_progress_queries
+                )
+            )
+    app.state.agent_progress = agent_progress
     app.state.providers = (
         ArchivedReads(providers, archive).bind() if archive else providers
     )
