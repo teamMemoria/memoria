@@ -5,10 +5,14 @@ import { expect, test, type Page } from '@playwright/test'
 import { progressFixture } from '../src/test/progressFixture'
 
 const topic = { id: 7, name: 'Billing', sourceDataset: 'synthetic-progress' }
+async function chooseTopic(page: Page) {
+  await page.getByRole('combobox', { name: 'Topic', exact: true }).click()
+  await expect(page.getByRole('option', { name: 'All topics' })).toHaveCount(0)
+  await page.getByRole('option', { name: topic.name, exact: true }).click()
+}
+
 async function selectTopic(page: Page) {
-  await page
-    .getByRole('combobox', { name: 'Topic', exact: true })
-    .selectOption('7')
+  await chooseTopic(page)
   await page.getByRole('button', { name: 'Show progress' }).click()
   await expect(
     page.getByRole('heading', { name: 'Category comparison' }),
@@ -40,34 +44,43 @@ test('shows four aligned daily category charts, accessible point details and fir
     const params = new URL(route.request().url()).searchParams
     selections.push(params)
     expect(route.request().headers()['x-dev-user']).toBe('agent-alex-morgan')
-    return route.fulfill({
-      json: progressFixture({
-        from: params.get('from')!,
-        to: params.get('to')!,
-        topicId: Number(params.get('topicId')),
-      }),
+    const data = progressFixture({
+      from: params.get('from')!,
+      to: params.get('to')!,
+      topicId: Number(params.get('topicId')),
     })
+    // Genuine zero on an assessed day, surrounded by the fixture's missing days.
+    const last = data.comparisons.find((row) => row.id === 'completeness')!.last!
+    Object.assign(last.result, {
+      counts: { meetsCriteria: 0, needsReview: 4, cannotAssess: 0 },
+      passRate: 0,
+    })
+    return route.fulfill({ json: data })
   })
   await page.goto('/agent/progress')
   await expect(
     page.getByRole('heading', { name: 'Choose a topic to view progress' }),
   ).toBeVisible()
   expect(selections).toHaveLength(0)
-  await expect(page.getByRole('option', { name: 'All topics' })).toHaveCount(0)
   await expect(page.getByLabel('Group by')).toHaveCount(0)
   await selectTopic(page)
   const row = page
     .getByRole('table', { name: 'Category comparison' })
     .getByRole('row', { name: /Procedure/ })
   await expect(row).toContainText('+50.0 pp')
-  await expect(row).toContainText('2026-11-01')
-  await expect(row).toContainText('2026-11-28')
+  await expect(row).toContainText('25.0%')
+  await expect(row).toContainText('75.0%')
+  await expect(row).not.toContainText(/2026-11-|assessed/)
   await expect(page.getByText('View trend data', { exact: true })).toHaveCount(
     0,
   )
   await expect(
     page.getByRole('group', { name: /Daily .* pass rates/ }),
   ).toHaveCount(4)
+  const completeness = page.getByRole('group', { name: /Daily Completeness pass rates/ })
+  await expect(completeness.getByRole('button', { name: /2026-11-28: Completeness, 0.0%/ })).toBeVisible()
+  await expect(completeness.getByRole('button', { name: /2026-11-02/ })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: /Daily Communication style pass rates/ }).getByRole('button')).toHaveCount(0)
   const point = page.getByRole('button', { name: /2026-11-01: Procedure/ })
   await point.focus()
   await point.press('Enter')
@@ -85,7 +98,9 @@ test('shows four aligned daily category charts, accessible point details and fir
   expect(selections).toHaveLength(requests)
   await page.getByRole('button', { name: 'Show progress' }).click()
   await expect(
-    page.getByText('2026-11-10 to 2026-11-20', { exact: true }),
+    page.getByRole('group', {
+      name: 'Daily Procedure pass rates from 2026-11-10 to 2026-11-20',
+    }),
   ).toBeVisible()
   expect(selections.at(-1)!.get('topicId')).toBe('7')
   expect(selections.at(-1)!.get('agentId')).toBeNull()
@@ -115,9 +130,7 @@ test('recovers failed requests, validates dates and displays one-day rates witho
         })
   })
   await page.goto('/agent/progress')
-  await page
-    .getByRole('combobox', { name: 'Topic', exact: true })
-    .selectOption('7')
+  await chooseTopic(page)
   await page.getByRole('button', { name: 'Show progress' }).click()
   await expect(
     page.getByRole('heading', { name: 'Unable to load progress' }),
@@ -138,19 +151,23 @@ test('recovers failed requests, validates dates and displays one-day rates witho
   await page.getByLabel('End date', { exact: true }).fill('2026-11-01')
   await page.getByRole('button', { name: 'Show progress' }).click()
   await expect(
-    page.getByText('2026-11-01 to 2026-11-01', { exact: true }),
+    page.getByRole('group', {
+      name: 'Daily Procedure pass rates from 2026-11-01 to 2026-11-01',
+    }),
   ).toBeVisible()
   const row = page
     .getByRole('table', { name: 'Category comparison' })
     .getByRole('row', { name: /Procedure/ })
   await expect(row).toContainText('25.0%')
   await expect(row).toContainText('Not enough data to show change')
-  await expect(page.locator('.progress-charts polyline')).toHaveCount(0)
+  await expect(
+    page.locator('.progress-charts .recharts-line-curve'),
+  ).toHaveCount(0)
 })
 
-test('keeps date controls inside their periods across window sizes', async ({
+test('keeps the filters within the viewport and fits the desktop dashboard on one screen', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/agent/progress/timeline?*', (route) =>
     route.fulfill({ json: progressFixture() }),
@@ -158,68 +175,54 @@ test('keeps date controls inside their periods across window sizes', async ({
   await page.goto('/agent/progress')
   await selectTopic(page)
 
-  // Include both sides of the old 600/1000px breakpoints and the reported
-  // 1003x854 window, with the sidebar closed and open. Individual controls
-  // must fit their panels, not just the whole page.
-  const widths = [
-    320, 375, 430, 599, 600, 601, 640, 700, 800, 999, 1000, 1001, 1003, 1050,
-    1100, 1200, 1280, 1440, 1600,
-  ]
+  const form = page.getByRole('form', { name: 'Progress filters' })
   for (const expanded of [false, true]) {
     if (expanded) {
       await page.keyboard.press('Tab')
-      await page
-        .getByRole('link', { name: 'Memoria home', exact: true })
-        .focus()
-      await expect(
-        page.getByRole('link', { name: 'Memoria home', exact: true }),
-      ).toHaveAttribute('aria-expanded', 'true')
+      const logo = page.getByRole('link', { name: 'Memoria home' })
+      await logo.focus()
+      await expect(logo).toHaveAttribute('aria-expanded', 'true')
     }
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 854 })
-      const violations = await page
-        .locator('.progress-date-ranges fieldset')
-        .evaluateAll((periods) => {
-          const problems: string[] = []
-          for (const period of periods) {
-            const box = period.getBoundingClientRect()
-            const style = getComputedStyle(period)
-            const inputs = [...period.querySelectorAll('input')]
-            for (const input of inputs) {
-              const rect = input.getBoundingClientRect()
-              if (
-                rect.left < box.left + parseFloat(style.paddingLeft) - 1 ||
-                rect.right > box.right - parseFloat(style.paddingRight) + 1 ||
-                rect.bottom > box.bottom - parseFloat(style.paddingBottom) + 1
-              )
-                problems.push(`${input.id} overflows its period`)
-            }
-            const [start, end] = inputs.map((input) =>
-              input.getBoundingClientRect(),
-            )
-            if (
-              Math.min(start.right, end.right) -
-                Math.max(start.left, end.left) >
-                1 &&
-              Math.min(start.bottom, end.bottom) -
-                Math.max(start.top, end.top) >
-                1
-            )
-              problems.push('start and end date controls overlap')
-          }
-          return problems
-        })
+    for (const width of [320, 375, 450, 700, 800, 801, 1003, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 800 })
       expect(
-        violations,
-        `Date controls at ${width}×854, sidebar ${expanded ? 'open' : 'closed'}`,
-      ).toEqual([])
-      if (width === 1003 && !expanded)
-        await page.screenshot({
-          path: testInfo.outputPath('date-fields-1003.png'),
-          fullPage: true,
-        })
+        await form.evaluate((element) => {
+          const workspace = element.closest('main')!
+          const frame = workspace.getBoundingClientRect()
+          const padding = getComputedStyle(workspace)
+          const left = frame.left + parseFloat(padding.paddingLeft)
+          const right = frame.right - parseFloat(padding.paddingRight)
+          for (const panel of workspace.querySelectorAll(
+            '.progress-filters, .progress-charts, .progress-table-scroll',
+          )) {
+            const box = panel.getBoundingClientRect()
+            if (Math.abs(box.left - left) > 1 || Math.abs(box.right - right) > 1)
+              return false
+          }
+          const bounds = element.getBoundingClientRect()
+          return [...element.querySelectorAll('input, button')].every(
+            (control) => {
+              const box = control.getBoundingClientRect()
+              return (
+                box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+              )
+            },
+          )
+        }),
+        `Controls at ${width}px, sidebar ${expanded ? 'open' : 'closed'}`,
+      ).toBe(true)
     }
   }
+
+  await page.getByRole('heading', { name: 'My progress' }).click()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const bottoms = await form.locator('input, button').evaluateAll((controls) =>
+    controls.map((control) => control.getBoundingClientRect().bottom),
+  )
+  expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1)
+  await expect(page.locator('.progress-charts')).toHaveCSS('grid-template-columns', /^\S+px \S+px$/)
+  await page.evaluate(() => scrollTo(0, 0))
+  await expect(page.getByRole('table', { name: 'Category comparison' })).toBeInViewport({ ratio: 1 })
 })
 
 test('inspects coincident categories by pointer/touch and any day in a 366-day range', async ({
@@ -266,54 +269,40 @@ test('inspects coincident categories by pointer/touch and any day in a 366-day r
     name: 'Inspect day',
     exact: true,
   })
-  await picker.selectOption('2024-10-10')
+  await picker.click()
+  await page.getByRole('option', { name: '2024-10-10', exact: true }).click()
   await expect(detail).toContainText('2024-10-10')
   await expect(detail).toContainText('Unavailable')
-  await picker.selectOption('2024-12-31')
+  await picker.click()
+  await page.getByRole('option', { name: '2024-12-31', exact: true }).click()
   await expect(detail).toContainText('2024-12-31')
   await expect(detail).toContainText('75.0%')
+  await picker.press('Enter')
+  await page.getByRole('option', { name: 'Choose a day', exact: true }).click()
+  await expect(page.locator('.progress-selected-day')).toHaveCount(0)
   await expect(
     page.locator('.progress-charts [role="button"][tabindex="0"]'),
   ).toHaveCount(0)
 })
 
-test('keeps chart axis labels readable on narrow screens', async ({ page }) => {
+test('stacks readable charts and fits the page width on mobile', async ({
+  page,
+}) => {
   await page.route('**/api/agent/progress/timeline?*', (route) =>
     route.fulfill({ json: progressFixture() }),
   )
   await page.goto('/agent/progress')
   await selectTopic(page)
-  for (const width of [320, 412, 1003]) {
+  for (const width of [320, 412, 780]) {
     await page.setViewportSize({ width, height: 854 })
-    const sizes = await page
-      .locator('.progress-charts text')
-      .evaluateAll((labels) =>
-        labels.map((label) => {
-          const matrix = (label as SVGGraphicsElement).getScreenCTM()!
-          return (
-            parseFloat(getComputedStyle(label).fontSize) *
-            Math.hypot(matrix.a, matrix.b)
-          )
-        }),
-      )
-    expect(
-      Math.min(...sizes),
-      `Chart label size at ${width}px`,
-    ).toBeGreaterThanOrEqual(12)
-    const boxes = await page.locator('.progress-charts svg[role="group"]').evaluateAll((charts) =>
-      charts.map((chart) => {
-        const { left, right, top, bottom, width, height } = chart.getBoundingClientRect()
-        return { left, right, top, bottom, width, height }
-      }),
-    )
-    expect(boxes).toHaveLength(4)
-    for (let i = 0; i < boxes.length; i++) {
-      expect(boxes[i].left).toBeCloseTo(boxes[0].left)
-      expect(boxes[i].right).toBeCloseTo(boxes[0].right)
-      expect(boxes[i].height).toBeLessThanOrEqual(boxes[i].width / 4)
-      if (i > 0) expect(boxes[i].top).toBeGreaterThan(boxes[i - 1].bottom)
-    }
-    await expect(page.getByRole('group', { name: /Daily Communication style pass rates/ })).toHaveAccessibleDescription('No assessable results')
+    await expect(page.locator('.progress-charts')).toHaveCSS('grid-template-columns', /^\S+px$/)
+    const ticks = page.locator('.progress-plot .recharts-cartesian-axis-tick-value')
+    await expect.poll(() => ticks.evaluateAll((labels) =>
+      labels.length > 0 && labels.every((label) => parseFloat(getComputedStyle(label).fontSize) >= 12),
+    )).toBe(true)
+    await expect(
+      page.getByRole('group', { name: /Daily Communication style pass rates/ }),
+    ).toHaveAccessibleDescription('No assessable results')
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -322,31 +311,33 @@ test('keeps chart axis labels readable on narrow screens', async ({ page }) => {
   }
 })
 
-test('keeps category captions and empty states visible while all plots scroll together', async ({ page }) => {
-  await page.route('**/api/agent/progress/timeline?*', (route) => route.fulfill({ json: progressFixture() }))
+test('keeps captions fixed and scrolls dense date ranges together', async ({
+  page,
+}) => {
+  await page.route('**/api/agent/progress/timeline?*', (route) =>
+    route.fulfill({
+      json: progressFixture({ from: '2024-01-01', to: '2024-12-31' }),
+    }),
+  )
   await page.setViewportSize({ width: 320, height: 854 })
   await page.goto('/agent/progress')
+  await page.getByLabel('Start date', { exact: true }).fill('2024-01-01')
+  await page.getByLabel('End date', { exact: true }).fill('2024-12-31')
   await selectTopic(page)
-  const viewport = page.getByRole('region', { name: 'Scrollable daily category charts' })
-  for (const atEnd of [false, true]) {
-    await viewport.evaluate((element, end) => { element.scrollLeft = end ? element.scrollWidth : 0 }, atEnd)
-    const clipped = await viewport.evaluate((element) => {
-      const viewport = element.getBoundingClientRect()
-      return [...element.querySelectorAll('figcaption strong, .progress-chart-empty-note')]
-        .filter((label) => {
-          const range = document.createRange()
-          range.selectNodeContents(label)
-          const box = range.getBoundingClientRect()
-          return box.left < viewport.left - 1 || box.right > viewport.right + 1
-        }).map((label) => label.textContent)
-    })
-    expect(clipped).toEqual([])
-    const empty = page.getByText('No assessable results', { exact: true })
-    const box = await empty.boundingBox()
-    const viewportBox = await viewport.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(viewportBox!.x)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(viewportBox!.x + viewportBox!.width)
-  }
+  const plots = page.locator('.progress-plot-scroll')
+  const caption = page.locator('.progress-charts figcaption').first()
+  const before = await caption.boundingBox()
+  await plots.first().evaluate((element) => {
+    element.scrollLeft = 100
+  })
+  await expect
+    .poll(() =>
+      plots.evaluateAll((elements) =>
+        elements.map((element) => Math.round(element.scrollLeft)),
+      ),
+    )
+    .toEqual([100, 100, 100])
+  expect((await caption.boundingBox())!.x).toBeCloseTo(before!.x)
 })
 
 test('selects the clicked day in dense consecutive equal-rate data', async ({ page }, testInfo) => {
@@ -370,5 +361,5 @@ test('selects the clicked day in dense consecutive equal-rate data', async ({ pa
   if (testInfo.project.name.includes('mobile')) await point.tap({ timeout: 3000 })
   else await point.click({ timeout: 3000 })
   await expect(point).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('combobox', { name: 'Inspect day', exact: true })).toHaveValue('2024-01-10')
+  await expect(page.getByRole('combobox', { name: 'Inspect day', exact: true })).toHaveText('2024-01-10')
 })

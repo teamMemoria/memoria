@@ -43,20 +43,24 @@ it('allows one selected day and 366 days', () => {
 it('shows actual first/last dates, counts, change and gaps on one timeline', () => {
   const view = presentProgress(progressFixture())
   expect(view.rows[0]).toMatchObject({
-    firstRate: '25.0%',
-    lastRate: '75.0%',
-    firstDate: '2026-11-01',
-    lastDate: '2026-11-28',
+    endpoints: [
+      { date: '2026-11-01', rate: '25.0%' },
+      { date: '2026-11-28', rate: '75.0%' },
+    ],
     change: '+50.0 pp',
     direction: 'improved',
   })
-  expect(view.rows[0].firstSample).toContain('2 cannot assess')
-  expect(view.series[0].segments).toHaveLength(2)
-  expect(view.series[0].segments[0][0].label).toContain('4 conversations')
+  expect(view.rows[0].endpoints[0]?.sample).toContain('2 cannot assess')
+  expect(view.days[0].callCount).toBe(4)
+  expect(view.days.map((day) => day.criteria[0].value)).toEqual([
+    0.25,
+    ...Array(26).fill(null),
+    0.75,
+  ])
   expect(view.rows[1].direction).toBe('unchanged')
   expect(view.rows[2].direction).toBe('declined')
   expect(view.rows[3]).toMatchObject({
-    firstRate: 'Unavailable',
+    endpoints: [null, null],
     change: 'Not enough data to show change',
   })
 })
@@ -64,9 +68,9 @@ it('keeps one day rates but reports insufficient change and zero rates correctly
   const data = progressFixture({ from: '2026-11-10', to: '2026-11-10' })
   data.comparisons[0].first!.result.passRate = 0
   const view = presentProgress(data)
-  expect(view.rows[0].firstRate).toBe('0.0%')
+  expect(view.rows[0].endpoints[0]?.rate).toBe('0.0%')
   expect(view.rows[0].change).toBe('Not enough data to show change')
-  expect(view.series[0].segments[0]).toHaveLength(1)
+  expect(view.days).toHaveLength(1)
 })
 it('does not round a small nonzero change to a misleading zero', () => {
   const data = progressFixture()

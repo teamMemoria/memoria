@@ -1,17 +1,13 @@
 import type { Viewer } from '../../types/viewer'
 import type { ProgressApi } from '../../types/progress'
-import {
-  Button,
-  Panel,
-  SelectField,
-  TextField,
-} from '../../components/controls'
+import { Button, Panel, TextField } from '../../components/controls'
 import { ResourceNotice } from '../../components/ResourceNotice'
+import { MemoriaSelectField } from '../../components/ui/select'
 import { useProgress } from './controller'
 import { ProgressChart } from './ProgressChart'
 import './ProgressScreen.css'
 
-export function ProgressScreen({
+export default function ProgressScreen({
   viewer,
   api,
 }: {
@@ -20,74 +16,56 @@ export function ProgressScreen({
 }) {
   const { draft, topics, state, validation, change, apply, hasSelection } =
     useProgress(viewer, api)
-  const topicReady = topics.status === 'ready' && topics.data.length > 0
+  const availableTopics = topics.status === 'ready' ? topics.data : []
+  const topicReady = availableTopics.length > 0
   return (
     <div className="progress-screen">
-      <header>
-        <h1>My progress</h1>
-        <p>See how your assessment results change over time for a topic.</p>
-      </header>
+      <h1>My progress</h1>
       <form
+        className="progress-filters"
         aria-label="Progress filters"
         onSubmit={(e) => {
           e.preventDefault()
           apply()
         }}
       >
-        <div className="progress-date-ranges">
-          <fieldset>
-            <legend>Date range</legend>
-            <TextField
-              id="progress-from"
-              label="Start date"
-              type="date"
-              required
-              value={draft.from}
-              onChange={(e) => change('from', e.target.value)}
-            />
-            <TextField
-              id="progress-to"
-              label="End date"
-              type="date"
-              required
-              value={draft.to}
-              onChange={(e) => change('to', e.target.value)}
-            />
-          </fieldset>
-        </div>
-        <div className="progress-filter-actions">
-          <SelectField
-            id="progress-topic"
-            label="Topic"
-            required
-            value={draft.topicId || ''}
-            onChange={(e) => change('topicId', Number(e.target.value))}
-            disabled={!topicReady}
-          >
-            <option value="" disabled>
-              Choose a topic
-            </option>
-            {topics.status === 'ready' &&
-              topics.data.map((topic) => (
-                <option key={topic.id} value={topic.id}>
-                  {topic.name} ({topic.sourceDataset})
-                </option>
-              ))}
-          </SelectField>
-          <Button type="submit" disabled={!!validation || !topicReady}>
-            Show progress
-          </Button>
-        </div>
-        <p className="progress-note">
-          Both dates are included. Results are combined by conversation day in
-          UTC.
-        </p>
+        <MemoriaSelectField
+          id="progress-topic"
+          label="Topic"
+          showLabel
+          placeholder="Choose a topic"
+          required
+          value={draft.topicId ? String(draft.topicId) : ''}
+          onValueChange={(value) => change('topicId', Number(value))}
+          disabled={!topicReady}
+          options={availableTopics.map((topic) => [
+            String(topic.id),
+            availableTopics.some((other) => other.id !== topic.id && other.name === topic.name)
+              ? `${topic.name} (${topic.sourceDataset})`
+              : topic.name,
+          ])}
+        />
+        <TextField
+          id="progress-from"
+          label="Start date"
+          type="date"
+          required
+          value={draft.from}
+          onChange={(e) => change('from', e.target.value)}
+        />
+        <TextField
+          id="progress-to"
+          label="End date"
+          type="date"
+          required
+          value={draft.to}
+          onChange={(e) => change('to', e.target.value)}
+        />
+        <Button type="submit" disabled={!!validation || !topicReady}>
+          Show progress
+        </Button>
         {validation && draft.topicId !== 0 && <p role="alert">{validation}</p>}
       </form>
-      <p className="progress-provenance">
-        Synthetic dates · UTC. Dates are generated for exploration. Pass rates
-        describe persisted findings, with cannot-assess counted separately.
-      </p>
       {topics.status === 'error' ? (
         <ResourceNotice
           state={topics}
@@ -125,9 +103,6 @@ export function ProgressScreen({
         </Panel>
       ) : state.status === 'ready' ? (
         <>
-          <p className="progress-context" aria-label="Applied filters">
-            {state.data.context}
-          </p>
           {state.data.empty ? (
             <Panel title="No conversations in this date range">
               <p>
@@ -143,17 +118,9 @@ export function ProgressScreen({
               </p>
             </Panel>
           ) : null}
-          <ProgressChart
-            key={`${state.data.context}:${state.data.range}`}
-            view={state.data}
-          />
+          <ProgressChart key={state.data.key} view={state.data} />
           <section aria-labelledby="progress-comparison-heading">
             <h2 id="progress-comparison-heading">Category comparison</h2>
-            <p className="progress-note">
-              Change compares each category’s first and last assessed days in
-              this date range, in percentage points (pp). At least two assessed
-              days are needed. Counts show how much evidence each rate uses.
-            </p>
             <div
               className="progress-table-scroll"
               role="region"
@@ -173,33 +140,23 @@ export function ProgressScreen({
                   {state.data.rows.map((row) => (
                     <tr key={row.id}>
                       <th scope="row">{row.title}</th>
-                      <td>
-                        <span>{row.firstDate}</span>
-                        <strong className="progress-rate">
-                          {row.firstRate}
-                        </strong>
-                        <span className="progress-sample">
-                          {row.firstSample}
-                        </span>
-                      </td>
-                      <td>
-                        <span>{row.lastDate}</span>
-                        <strong className="progress-rate">
-                          {row.lastRate}
-                        </strong>
-                        <span className="progress-sample">
-                          {row.lastSample}
-                        </span>
-                      </td>
+                      {row.endpoints.map((endpoint, index) => (
+                        <td key={index}>
+                          {endpoint ? (
+                            <strong
+                              title={`${endpoint.date} · ${endpoint.sample}`}
+                            >
+                              {endpoint.rate}
+                            </strong>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      ))}
                       <td
                         className={`progress-change progress-change--${row.direction}`}
                       >
                         {row.change}
-                        {row.direction !== 'unavailable' && (
-                          <span className="progress-sample">
-                            {row.direction}
-                          </span>
-                        )}
                       </td>
                     </tr>
                   ))}

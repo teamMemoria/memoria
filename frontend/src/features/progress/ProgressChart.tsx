@@ -1,197 +1,289 @@
-import { useId, useState } from 'react'
+import { useId, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { MemoriaSelectField } from '../../components/ui/select'
 import type { ProgressView } from './presenter'
-import { SelectField } from '../../components/controls'
+
+const wideProgress = '(min-width: 1440px)'
+const isWideProgress = () => window.matchMedia(wideProgress).matches
+
+function subscribeToProgressWidth(onChange: () => void) {
+  const media = window.matchMedia(wideProgress)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
+const shortDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+const formatDate = (date: string) =>
+  shortDate.format(new Date(date + 'T00:00:00Z'))
+type Day = ProgressView['days'][number]
+type Result = Day['criteria'][number]
+type Inspection = { day: Day; category?: Result['id'] }
+
+const conversationCount = (count: number) =>
+  `${count} ${count === 1 ? 'conversation' : 'conversations'}`
+
+function ProgressDot({
+  cx,
+  cy,
+  payload,
+  width,
+  inspectedDate,
+  selectedDate,
+  wide,
+  onHover,
+  onSelect,
+}: {
+  cx?: number
+  cy?: number
+  payload?: { day: Day; result?: Result }
+  width: number
+  inspectedDate?: string
+  selectedDate?: string
+  wide: boolean
+  onHover: (inspection: Inspection) => void
+  onSelect: (inspection: Inspection) => void
+}) {
+  if (cx == null || cy == null || payload?.result?.value == null) return null
+  const { day, result } = payload
+  const inspection = { day, category: result.id }
+  return (
+    <g
+      className="progress-point"
+      role="button"
+      tabIndex={-1}
+      aria-label={`${day.date}: ${result.title}, ${result.rate}, ${result.sample}, ${conversationCount(day.callCount)}`}
+      aria-pressed={selectedDate === day.date}
+      onMouseEnter={() => onHover(inspection)}
+      onFocus={() => onSelect(inspection)}
+      onClick={() => onSelect(inspection)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect(inspection)
+        }
+      }}
+    >
+      <rect
+        x={cx - width / 2}
+        y={cy - 10}
+        width={width}
+        height={20}
+        fill="transparent"
+      />
+      <circle
+        cx={cx}
+        cy={cy}
+        r={(wide ? 4 : 3) + (inspectedDate === day.date ? 1.5 : 0)}
+        pointerEvents="none"
+      />
+    </g>
+  )
+}
 
 export function ProgressChart({ view }: { view: ProgressView }) {
-  const titleId = useId(),
-    detailId = useId()
-  const [active, setActive] = useState<string | null>(null)
-  const selectedDay = view.days.find((day) => day.date === active)
-  // Keep adjacent days' hit areas separate even in a 366-day timeline.
-  const targetWidth = Math.min(24, 720 / view.days.length)
+  const id = useId()
+  const wide = useSyncExternalStore(subscribeToProgressWidth, isWideProgress)
+  const axisStyle = {
+    tick: { fontSize: wide ? 16 : 12, fill: 'var(--color-muted)' },
+    tickLine: false,
+    interval: 0,
+  }
+  const [selected, setSelected] = useState<Inspection | null>(null)
+  const [hovered, setHovered] = useState<Inspection | null>(null)
+  const inspection = hovered ?? selected
+  const inspected = inspection?.day
+  const inspectedResult = inspected?.criteria.find(
+    (result) => result.id === inspection?.category,
+  )
+  const last = view.days.length - 1
+  const ticks = [...new Set([0, Math.floor(last / 2), last])]
+  const series = useMemo(
+    () =>
+      view.rows.map((category) => ({
+        category,
+        points: view.days.map((day) => ({
+          day,
+          result: day.criteria.find((result) => result.id === category.id),
+        })),
+      })),
+    [view],
+  )
+  // Keep adjacent points selectable even for a full year of daily results.
+  const hitWidth = Math.min(24, Math.max(2, 160 / view.days.length))
+  const plotWidth =
+    view.days.length > 60 ? hitWidth * view.days.length + 82 : undefined
+
   return (
-    <section className="progress-trends" aria-labelledby={titleId}>
-      <h2 id={titleId}>Pass rates over time</h2>
-      <p className="progress-note">
-        Each category uses the same dates and 0–100% scale. Each point combines
-        assessed findings from conversations on that UTC day. Gaps mean no
-        assessed findings. Select a point or choose a day below to inspect all
-        four categories.
-      </p>
-      <p className="progress-chart-context">
-        <strong>{view.range}</strong>
-        <span>{view.sample}</span>
-      </p>
+    <section className="progress-trends" aria-labelledby={id}>
+      <div className="progress-trends-header">
+        <div>
+          <h2 id={id}>Daily pass rates</h2>
+          <p className="progress-topic">{view.topic}</p>
+        </div>
+        <MemoriaSelectField
+          id={`${id}-day`}
+          label="Inspect day"
+          showLabel
+          value={selected?.day.date ?? 'none'}
+          onValueChange={(date) => {
+            const day = view.days.find((item) => item.date === date)
+            setHovered(null)
+            setSelected(day ? { day } : null)
+          }}
+          options={[
+            ['none', 'Choose a day'],
+            ...view.days.map((day) => [day.date, day.date] as const),
+          ]}
+        />
+        {inspection && !inspection.category && (
+          <div
+            className="progress-tooltip progress-day-tooltip"
+            aria-hidden="true"
+          >
+            <strong>{formatDate(inspection.day.date)}</strong>
+            {inspection.day.criteria.map((result) => (
+              <span key={result.id}>
+                {result.title} · {result.rate} · {result.assessed} assessed
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div
-        className="progress-chart-viewport"
-        role="region"
-        aria-label="Scrollable daily category charts"
-        tabIndex={0}
+        className="progress-charts"
+        onScrollCapture={(event) => {
+          const source = event.target as HTMLElement
+          if (!source.classList.contains('progress-plot-scroll')) return
+          for (const plot of event.currentTarget.querySelectorAll(
+            '.progress-plot-scroll',
+          )) {
+            if (Math.abs(plot.scrollLeft - source.scrollLeft) >= 1)
+              plot.scrollLeft = source.scrollLeft
+          }
+        }}
       >
-        <div className="progress-charts">
-          {view.series.map((series) => (
-            <figure key={series.id}>
-              <figcaption className={`progress-series--${series.id}`}>
-                <strong>{series.title}</strong>
-                {series.segments.length === 0 && (
-                  <span
-                    className="progress-chart-empty-note"
-                    id={`${detailId}-${series.id}-empty`}
-                  >
-                    No assessable results
-                  </span>
-                )}
-              </figcaption>
-              <svg
-                viewBox="0 0 800 180"
-                role="group"
-                aria-roledescription="line chart"
-                aria-label={`Daily ${series.title} pass rates from ${view.from} to ${view.to}`}
-                aria-describedby={
-                  series.segments.length === 0
-                    ? `${detailId}-${series.id}-empty`
-                    : undefined
-                }
-              >
-                {[0, 0.5, 1].map((rate) => (
-                  <g key={rate} className="progress-grid">
-                    <line
-                      x1="60"
-                      x2="780"
-                      y1={120 - 100 * rate}
-                      y2={120 - 100 * rate}
-                    />
-                    <text x="50" y={124 - 100 * rate} textAnchor="end">
-                      {rate * 100}%
-                    </text>
-                  </g>
-                ))}
-                {selectedDay && (
-                  <line
-                    className="progress-selected-day"
-                    x1={selectedDay.x}
-                    x2={selectedDay.x}
-                    y1="20"
-                    y2="120"
-                    aria-hidden="true"
-                  />
-                )}
-                <g className={`progress-series progress-series--${series.id}`}>
-                  {series.segments.map((segment, n) => (
-                    <g key={n}>
-                      {segment.length > 1 && (
-                        <polyline
-                          points={segment
-                            .map(({ x, y }) => `${x},${y}`)
-                            .join(' ')}
-                          fill="none"
+        {series.map(({ category, points }) => {
+          const hasResults = points.some(({ result }) => result?.value != null)
+          return (
+            <figure
+              key={category.id}
+              className={`progress-series--${category.id}`}
+              role="group"
+              aria-label={`Daily ${category.title} pass rates from ${view.from} to ${view.to}`}
+              aria-describedby={
+                hasResults ? undefined : `${id}-${category.id}-empty`
+              }
+              onMouseLeave={() => setHovered(null)}
+            >
+              <figcaption>{category.title}</figcaption>
+              {hasResults ? (
+                <div className="progress-plot progress-plot-scroll">
+                  <ResponsiveContainer minWidth={plotWidth}>
+                    <LineChart
+                      data={points}
+                      margin={{ top: 7, right: 14, bottom: 0, left: 0 }}
+                      accessibilityLayer={false}
+                    >
+                      <CartesianGrid
+                        vertical={false}
+                        stroke="var(--color-table-border)"
+                      />
+                      <XAxis
+                        dataKey="day.index"
+                        type="number"
+                        domain={[-0.5, last + 0.5]}
+                        ticks={ticks}
+                        {...axisStyle}
+                        padding={{ left: 13, right: 13 }}
+                        tickFormatter={(index: number) =>
+                          formatDate(view.days[index].date)
+                        }
+                        axisLine={{ stroke: 'var(--color-table-border)' }}
+                        tickMargin={6}
+                        height={wide ? 30 : 24}
+                      />
+                      <YAxis
+                        domain={[0, 1]}
+                        ticks={[0, 0.25, 0.5, 0.75, 1]}
+                        {...axisStyle}
+                        tickFormatter={(value: number) => `${value * 100}%`}
+                        axisLine={false}
+                        width={wide ? 56 : 42}
+                      />
+                      {inspected && (
+                        <ReferenceLine
+                          className="progress-selected-day"
+                          x={inspected.index}
+                          stroke="var(--color-muted)"
+                          strokeDasharray="3 3"
                         />
                       )}
-                      {segment.map((dot) => (
-                        <g
-                          key={dot.date}
-                          role="button"
-                          tabIndex={-1}
-                          aria-label={dot.label}
-                          aria-describedby={detailId}
-                          aria-pressed={active === dot.date}
-                          onFocus={() => setActive(dot.date)}
-                          onClick={() => setActive(dot.date)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault()
-                              setActive(dot.date)
-                            }
-                          }}
-                        >
-                          <rect
-                            className="progress-point-target"
-                            x={dot.x - targetWidth / 2}
-                            y={dot.y - 12}
-                            width={targetWidth}
-                            height="24"
-                            pointerEvents="fill"
+                      <Line
+                        dataKey="result.value"
+                        isAnimationActive={false}
+                        stroke="var(--progress-series)"
+                        strokeWidth={wide ? 2.5 : 2}
+                        activeDot={false}
+                        dot={
+                          <ProgressDot
+                            wide={wide}
+                            width={hitWidth}
+                            inspectedDate={inspected?.date}
+                            selectedDate={selected?.day.date}
+                            onHover={setHovered}
+                            onSelect={setSelected}
                           />
-                          <circle
-                            cx={dot.x}
-                            cy={dot.y}
-                            r="4"
-                            pointerEvents="none"
-                          >
-                            <title>{dot.label}</title>
-                          </circle>
-                        </g>
-                      ))}
-                    </g>
-                  ))}
-                </g>
-                <text
-                  className="progress-axis"
-                  x="60"
-                  y="147"
-                  textAnchor="start"
+                        }
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div
+                  className="progress-chart-empty-note"
+                  id={`${id}-${category.id}-empty`}
                 >
-                  {view.from}
-                </text>
-                <text
-                  className="progress-axis"
-                  x="780"
-                  y="147"
-                  textAnchor="end"
+                  No assessable results
+                </div>
+              )}
+              {inspected && inspectedResult?.id === category.id && (
+                <div
+                  className="progress-tooltip progress-point-tooltip"
+                  aria-hidden="true"
                 >
-                  {view.to}
-                </text>
-                <text
-                  className="progress-axis"
-                  x="420"
-                  y="173"
-                  textAnchor="middle"
-                >
-                  Conversation date (UTC)
-                </text>
-              </svg>
+                  <strong>{formatDate(inspected.date)}</strong>
+                  <span>{inspectedResult.rate} pass rate</span>
+                  <span>{inspectedResult.assessed} assessed</span>
+                </div>
+              )}
             </figure>
-          ))}
-        </div>
+          )
+        })}
       </div>
-      <SelectField
-        id={`${detailId}-day`}
-        label="Inspect day"
-        value={active ?? ''}
-        onChange={(event) => setActive(event.target.value)}
-      >
-        <option value="" disabled>
-          Choose a day for details
-        </option>
-        {view.days.map((day) => (
-          <option key={day.date} value={day.date}>
-            {day.date}
-          </option>
-        ))}
-      </SelectField>
-      <div className="progress-point-detail" id={detailId} role="status">
-        {selectedDay ? (
+      <div className="sr-only" role="status">
+        {selected && (
           <>
-            <p>
-              <strong>{selectedDay.date}</strong> · {selectedDay.callCount}{' '}
-              {selectedDay.callCount === 1 ? 'conversation' : 'conversations'}
-            </p>
-            <ul>
-              {selectedDay.criteria.map((result) => (
-                <li key={result.id}>
-                  <strong>
-                    {result.title}: {result.rate}
-                  </strong>
-                  <span className="progress-sample">{result.sample}</span>
-                </li>
-              ))}
-            </ul>
+            {selected.day.date} · {conversationCount(selected.day.callCount)}.{' '}
+            {selected.day.criteria
+              .map(
+                (result) =>
+                  `${result.title}: ${result.rate}. ${result.sample}.`,
+              )
+              .join(' ')}
           </>
-        ) : (
-          <p>
-            Select a chart point or choose a day to see its pass rates and
-            counts.
-          </p>
         )}
       </div>
     </section>

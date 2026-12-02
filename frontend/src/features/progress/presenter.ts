@@ -37,20 +37,8 @@ export const rateLabel = (value: number | null) =>
   value === null ? 'Unavailable' : `${(value * 100).toFixed(1)}%`
 export const sampleLabel = (value: ProgressCriterion) =>
   `${value.counts.meetsCriteria} pass · ${value.counts.needsReview} needs work · ${value.counts.cannotAssess} cannot assess (${value.assessed} assessed)`
-export type ChartDot = {
-  x: number
-  y: number
-  label: string
-  date: string
-  rate: string
-  sample: string
-  callCount: number
-}
 export function presentProgress(data: ProgressResponse) {
-  const window = data.window,
-    span = day(window.to) - day(window.from) + DAY
-  const xForDate = (date: string) =>
-    60 + (720 * (day(date) - day(window.from) + DAY / 2)) / span
+  const window = data.window
   const rows = data.comparisons.map((row) => {
     const change = row.passRateChangePp
     const magnitude =
@@ -60,16 +48,14 @@ export function presentProgress(data: ProgressResponse) {
     return {
       id: row.id,
       title: row.title,
-      firstDate: row.first?.date ?? 'No assessed day',
-      lastDate: row.last?.date ?? 'No assessed day',
-      firstRate: rateLabel(row.first?.result.passRate ?? null),
-      lastRate: rateLabel(row.last?.result.passRate ?? null),
-      firstSample: row.first
-        ? sampleLabel(row.first.result)
-        : 'No assessed findings',
-      lastSample: row.last
-        ? sampleLabel(row.last.result)
-        : 'No assessed findings',
+      endpoints: [row.first, row.last].map(
+        (endpoint) =>
+          endpoint && {
+            date: endpoint.date,
+            rate: rateLabel(endpoint.result.passRate),
+            sample: sampleLabel(endpoint.result),
+          },
+      ),
       change:
         change === null
           ? 'Not enough data to show change'
@@ -85,50 +71,26 @@ export function presentProgress(data: ProgressResponse) {
     }
   })
   return {
-    context: `${data.topic.name} (${data.topic.sourceDataset}) · Daily results · UTC`,
-    range: `${window.from} to ${window.to}`,
-    sample: `${window.callCount} ${window.callCount === 1 ? 'conversation' : 'conversations'}`,
+    key: `${data.topic.id}:${window.from}:${window.to}`,
+    topic: data.topic.name,
     from: window.from,
     to: window.to,
     empty: window.callCount === 0,
     hasResults: window.points.some((p) => p.hasResults),
     rows,
-    days: window.points.map((point) => ({
+    days: window.points.map((point, index) => ({
       date: point.start,
-      x: xForDate(point.start),
+      index,
       callCount: point.callCount,
       criteria: point.criteria.map((result) => ({
         id: result.id,
         title: result.title,
+        value: result.passRate,
         rate: rateLabel(result.passRate),
+        assessed: result.assessed,
         sample: sampleLabel(result),
       })),
     })),
-    series: rows.map((category) => {
-      const segments: ChartDot[][] = []
-      let segment: ChartDot[] = []
-      for (const point of window.points) {
-        const result = point.criteria.find((c) => c.id === category.id)
-        if (result?.passRate == null) {
-          if (segment.length) segments.push(segment)
-          segment = []
-          continue
-        }
-        const rate = rateLabel(result.passRate),
-          sample = sampleLabel(result)
-        segment.push({
-          x: xForDate(point.start),
-          y: 120 - 100 * result.passRate,
-          label: `${point.start}: ${category.title}, ${rate}, ${sample}, ${point.callCount} conversations`,
-          date: point.start,
-          rate,
-          sample,
-          callCount: point.callCount,
-        })
-      }
-      if (segment.length) segments.push(segment)
-      return { id: category.id, title: category.title, segments }
-    }),
   }
 }
 export type ProgressView = ReturnType<typeof presentProgress>

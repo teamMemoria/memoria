@@ -1,6 +1,6 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { agent, deferred, manager, openApp, input } from './TestSetup'
+import { agent, chooseOption, deferred, manager, openApp, input } from './TestSetup'
 import type { ProgressApi, ProgressResponse } from '../types/progress'
 import { progressFixture } from '../test/progressFixture'
 
@@ -19,10 +19,11 @@ function progress(
   return openApp({ path: '/agent/progress', progressApi: api })
 }
 async function show() {
-  await screen.findByRole('option', { name: 'Billing (synthetic-progress)' })
-  fireEvent.change(screen.getByLabelText('Topic', { exact: true }), {
-    target: { value: '7' },
+  await waitFor(() => {
+    expect(screen.getByRole<HTMLButtonElement>('combobox', { name: 'Topic' }).disabled)
+      .toBe(false)
   })
+  await chooseOption('Billing', 'Topic')
   fireEvent.click(screen.getByRole('button', { name: 'Show progress' }))
 }
 it('requires an explicit topic and shows four aligned daily category charts and first/last category table', async () => {
@@ -42,23 +43,19 @@ it('requires an explicit topic and shows four aligned daily category charts and 
     screen.getByRole('table', { name: 'Category comparison' }),
   ).getByRole('row', { name: /Procedure/ })
   expect(row.textContent).toContain('+50.0 pp')
-  expect(row.textContent).toContain('2026-11-01')
-  expect(row.textContent).toContain('2026-11-28')
-  expect(row.textContent).toContain('2 cannot assess')
+  expect(row.textContent).not.toMatch(/2026-11-|assessed/)
+  expect(within(row).getByTitle(/2026-11-01.*2 cannot assess/)).toBeTruthy()
+  expect(within(row).getByTitle(/2026-11-28/)).toBeTruthy()
   expect(screen.queryByText('View trend data')).toBeNull()
   expect(
     screen.getAllByRole('group', { name: /Daily .* pass rates/ }),
   ).toHaveLength(4)
-  expect(screen.getByText(/Synthetic dates/).textContent).toContain('UTC')
+  expect(screen.queryByText(/Synthetic dates/)).toBeNull()
   expect(read).toHaveBeenLastCalledWith(agent.id, {
     from: '2026-11-01',
     to: '2026-11-28',
     topicId: 7,
   })
-  const point = screen.getByRole('button', { name: /2026-11-01: Procedure/ })
-  fireEvent.focus(point)
-  expect(screen.getByRole('status').textContent).toContain('25.0%')
-  expect(screen.getByRole('status').textContent).toContain('4 conversations')
 })
 it('applies date/topic edits together and prevents invalid requests', async () => {
   const read = vi.fn<ProgressApi['progress']>(async (_user, s) =>
@@ -69,12 +66,12 @@ it('applies date/topic edits together and prevents invalid requests', async () =
   await screen.findByRole('heading', { name: 'Category comparison' })
   input('Start date', '2026-11-10')
   input('End date', '2026-11-20')
-  fireEvent.change(screen.getByLabelText('Topic', { exact: true }), {
-    target: { value: '8' },
-  })
+  await chooseOption('Account', 'Topic')
   expect(read).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: 'Show progress' }))
-  await screen.findByText('2026-11-10 to 2026-11-20')
+  await screen.findByRole('group', {
+    name: 'Daily Procedure pass rates from 2026-11-10 to 2026-11-20',
+  })
   expect(read).toHaveBeenLastCalledWith(agent.id, {
     from: '2026-11-10',
     to: '2026-11-20',
@@ -98,7 +95,9 @@ it('discards a late response when a newer selection is applied', async () => {
   await show()
   input('End date', '2026-11-27')
   fireEvent.click(screen.getByRole('button', { name: 'Show progress' }))
-  await screen.findByText('2026-11-01 to 2026-11-27')
+  await screen.findByRole('group', {
+    name: 'Daily Procedure pass rates from 2026-11-01 to 2026-11-27',
+  })
   const stale = progressFixture()
   stale.comparisons[0].title = 'Stale category'
   await act(() => old.resolve(stale))
@@ -153,7 +152,7 @@ it.each(['empty', 'cannot', 'one-day'] as const)(
       })
     }
     progress({ listTopics: async () => topics, progress: async () => data })
-    await screen.findByRole('option', { name: 'Billing (synthetic-progress)' })
+    await screen.findByLabelText('Start date')
     input('Start date', '2026-11-10')
     input('End date', '2026-11-10')
     await show()
@@ -161,14 +160,14 @@ it.each(['empty', 'cannot', 'one-day'] as const)(
     const table = screen.getByRole('table', { name: 'Category comparison' })
     expect(table.textContent).toContain('Not enough data to show change')
     expect(table.textContent).not.toContain('0.0 pp')
-    expect(document.querySelectorAll('.progress-charts polyline')).toHaveLength(
-      0,
-    )
+    expect(
+      document.querySelectorAll('.progress-charts .recharts-line-curve'),
+    ).toHaveLength(0)
     if (kind === 'one-day') expect(table.textContent).toContain('25.0%')
     else
-      expect(document.querySelectorAll('.progress-charts circle')).toHaveLength(
-        0,
-      )
+      expect(
+        document.querySelectorAll('.progress-charts .progress-point'),
+      ).toHaveLength(0)
     if (kind === 'empty')
       expect(
         screen.getByRole('heading', {
