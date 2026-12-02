@@ -347,6 +347,47 @@ at the current data size; paging and filtering in SQL is the next step when it i
 
 Counts come from `get_agent_category_trends` in `backend/src/backend/frameworks/data_access/performance_trends.py`.
 
+## Agent progress by topic, day by day
+
+| Method and path | Who | Response |
+|---|---|---|
+| `GET /api/agent/progress/topics` | An agent (`conversations:read-own`), for themself | `ProgressTopic[]` |
+| `GET /api/agent/progress/timeline?from=&to=&topicId=` | An agent (`conversations:read-own`), for themself | `ProgressTimeline` |
+
+These feed the Agent's **My progress** page (#168). Both shapes match `frontend/src/types/progress.ts`.
+The routes only translate: `AgentProgressInteractor` in `backend/src/backend/use_cases/progress.py` adds
+up the counts and picks each criterion's first and last days.
+
+- **Topics.** `{id, name, sourceDataset}` for every topic in the agent's organization, ordered by name,
+  then dataset. Two topics can share a name in different datasets; their `id`s differ. A topic with no
+  calls is still listed, and choosing it gives an empty timeline.
+- **Query.** All three are required. `from` and `to` are inclusive UTC dates (`2026-11-04`), from one day
+  up to 366. `topicId` is a positive topic `id` from the list above. A missing or malformed value, `to`
+  before `from`, more than 366 days or `9999-12-31` is a `422`. There is no period choice: always days.
+- **Response.** `{agentId, agentName, topic, period: "day", dateBasis: "synthetic", window, comparisons}`.
+  `window` is `{from, to, callCount, points}`, with one point for every day, in order, empty days
+  included. A point is `{start, end, callCount, hasResults, overall, criteria}`; `start` and `end` are the
+  same date. Each of the four `criteria` is `{id, title, counts, assessed, passRate}`.
+- **Rates.** `assessed` is `meetsCriteria + needsReview`. `passRate` is `meetsCriteria / assessed`, a
+  fraction from 0 to 1, worked out from the day's added-up counts, never an average of calls. It is
+  `null` when nothing was assessed (no calls, still processing, or only cannot-assess findings). A real
+  `0` stays `0`.
+- **Comparisons.** One per criterion, in the usual order: `{id, title, first, last, passRateChangePp}`.
+  `first` and `last` are `{date, result}` for the criterion's first and last days with assessed findings;
+  they can differ between criteria. `passRateChangePp` is `100 * (last - first)` in percentage points.
+  With one assessed day, `first` equals `last` and the change is `null`; with none, all three are `null`.
+- **Dates are synthetic.** Calls are placed on days by `synthetic_started_at`; calls without it are left
+  out. A dated call that is not assessed yet still counts in `callCount`.
+- **Scope.** There is no agent ID to choose. Managers get `403`, and a missing `X-Dev-User` is `401`. A
+  topic in another organization is the same `404` as one that does not exist, as is a missing agent
+  membership. An agent membership with no linked agent record gets an empty timeline.
+- Both routes need the database; with fixtures they answer `503`, as does a database failure.
+
+Counts come from `backend/src/backend/frameworks/data_access/agent_progress_queries.py` (#222), read in
+one snapshot by `DatabaseAgentProgressDataAccess` in `agent_progress.py`. `create_database_providers`
+builds that adapter, and `create_app` gives it to the use case. The `/api/agent/progress` and Manager
+routes above are unchanged.
+
 ## Knowledge drafts from the pipeline
 
 `backend/src/backend/frameworks/data_access/knowledge_import.py` stores the knowledge pipeline's output
