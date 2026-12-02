@@ -3,6 +3,7 @@ import '@vscode/codicons/dist/codicon.css'
 const icons = {
   conversations: 'comment-discussion',
   knowledge: 'book',
+  progress: 'graph-line',
   account: 'account',
   settings: 'settings-gear',
   search: 'search',

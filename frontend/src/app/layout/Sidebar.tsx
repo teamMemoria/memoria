@@ -24,6 +24,7 @@ export function Sidebar({ viewer, onSwitchProfile }: { viewer: Viewer; onSwitchP
       label: viewer.role === 'agent' ? 'Conversations' : 'Team conversations',
     },
     { page: 'knowledge', label: 'Knowledge Base' },
+    ...(viewer.role === 'agent' ? [{ page: 'progress', label: 'Progress' } as const] : []),
   ] as const
 
   function open() {

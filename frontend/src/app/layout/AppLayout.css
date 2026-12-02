@@ -92,6 +92,11 @@
     var(--sidebar-item-height) + var(--sidebar-item-gap)
   );
 }
+.sidebar nav:has(> a:nth-of-type(3)[aria-current='page']) {
+  --selection-offset: calc(
+    2 * (var(--sidebar-item-height) + var(--sidebar-item-gap))
+  );
+}
 .sidebar nav:not(:has(> a[aria-current='page'])) .sidebar-selection {
   visibility: hidden;
 }

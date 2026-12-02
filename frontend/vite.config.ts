@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { simulationWorkspace } from './dev/simulation.js'
 
 export default defineConfig(({ command, mode }) => {
@@ -15,6 +15,13 @@ export default defineConfig(({ command, mode }) => {
     ],
     server: { proxy: { '/api': target } },
     test: {
+      exclude: [...configDefaults.exclude, 'e2e/**'],
+      coverage: {
+        provider: 'v8',
+        include: ['src/features/progress/**/*.{ts,tsx}', 'src/lib/httpApi.ts'],
+        exclude: ['**/*.test.*'],
+        reporter: ['text', 'json-summary'],
+      },
       environment: 'happy-dom',
       environmentOptions: {
         happyDOM: { settings: { navigation: { disableChildPageNavigation: true } } },

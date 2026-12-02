@@ -70,19 +70,24 @@ export function SelectItem({
   )
 }
 
-export function MemoriaSelectField({ id, label, value, onValueChange, options, disabled }: {
+export function MemoriaSelectField({
+  id, label, value, onValueChange, options, disabled, placeholder, required, showLabel,
+}: {
   id: string
   label: string
   value: string
   onValueChange: (value: string) => void
   options: readonly (readonly [string, string])[]
   disabled?: boolean
+  placeholder?: string
+  required?: boolean
+  showLabel?: boolean
 }) {
   return (
     <div className="field">
-      <label htmlFor={id} className="sr-only">{label}</label>
-      <Select value={value} onValueChange={onValueChange} disabled={disabled}>
-        <SelectTrigger id={id} aria-label={label}><SelectValue /></SelectTrigger>
+      <label htmlFor={id} className={showLabel ? 'field-label' : 'sr-only'}>{label}</label>
+      <Select value={value} onValueChange={onValueChange} disabled={disabled} required={required}>
+        <SelectTrigger id={id} aria-label={label}><SelectValue placeholder={placeholder} /></SelectTrigger>
         <SelectContent>
           {options.map(([key, text]) => <SelectItem key={key} value={key}>{text}</SelectItem>)}
         </SelectContent>

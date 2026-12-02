@@ -1,4 +1,5 @@
 import type { CallApi } from '../types/callReview'
+import type { ProgressApi } from '../types/progress'
 import type {
   ApprovedKnowledgeApi,
   KnowledgeReviewApi,
@@ -10,6 +11,7 @@ import type { ConversationsApi } from '../features/conversations/conversations'
 import type { TeamReviewApi } from '../features/review-queue/teamQueue'
 
 export type WorkspaceDependencies = {
+  progressApi: ProgressApi | null
   conversationsApi: ConversationsApi | null
   callApi: CallApi | null
   knowledgeApi: ApprovedKnowledgeApi | null
@@ -40,6 +42,7 @@ export function createDependencies(): AppDependencies {
     viewerApi: null,
     profilesApi: null,
     conversationsApi: null,
+    progressApi: null,
     callApi: null,
     knowledgeApi: null,
     teamReviewApi: null,
