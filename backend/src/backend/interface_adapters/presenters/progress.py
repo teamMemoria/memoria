@@ -1,6 +1,6 @@
-"""Turn counted results into the agent progress response."""
+"""Turn counted results into the agent progress responses."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from backend.entities.progress import (
@@ -18,10 +18,24 @@ from backend.entities.results import (
 from backend.interface_adapters.presenters.assessments import AgentIdentity
 from backend.schemas.progress import (
     AgentProgress,
+    CriterionComparison,
     CriterionProgress,
+    ProgressEndpoint,
     ProgressPoint,
+    ProgressTimeline,
+    ProgressTopic,
+    TimelineCriterion,
+    TimelinePoint,
+    TimelineWindow,
 )
 from backend.schemas.progress import ResultCounts as ResultCountsResponse
+from backend.use_cases.progress import (
+    AssessedDay,
+    CategoryComparison,
+    CriterionResult,
+    ProgressOutput,
+    TopicOption,
+)
 
 
 def result_counts(counts: ResultCounts) -> ResultCountsResponse:
@@ -77,4 +91,71 @@ def present_progress(
             )
             for item in periods
         ],
+    )
+
+
+def present_topic(topic: TopicOption) -> ProgressTopic:
+    return ProgressTopic(
+        id=topic.id, name=topic.name, source_dataset=topic.source_dataset
+    )
+
+
+def present_topics(topics: Sequence[TopicOption]) -> list[ProgressTopic]:
+    return [present_topic(topic) for topic in topics]
+
+
+def timeline_criterion(result: CriterionResult) -> TimelineCriterion:
+    criterion = CRITERION_FOR_CATEGORY[result.category]
+    return TimelineCriterion(
+        id=criterion,
+        title=CRITERION_TITLES[criterion],
+        counts=result_counts(result.counts),
+        assessed=result.assessed,
+        pass_rate=result.pass_rate,
+    )
+
+
+def endpoint(day: AssessedDay | None) -> ProgressEndpoint | None:
+    if day is None:
+        return None
+    return ProgressEndpoint(day=day.date, result=timeline_criterion(day.result))
+
+
+def comparison(item: CategoryComparison) -> CriterionComparison:
+    criterion = CRITERION_FOR_CATEGORY[item.category]
+    return CriterionComparison(
+        id=criterion,
+        title=CRITERION_TITLES[criterion],
+        first=endpoint(item.first),
+        last=endpoint(item.last),
+        pass_rate_change_pp=item.pass_rate_change_pp,
+    )
+
+
+def present_timeline(output: ProgressOutput) -> ProgressTimeline:
+    """Translate the use case's answer field by field; every number is already worked out."""
+    window = output.window
+    return ProgressTimeline(
+        agent_id=output.agent_id,
+        agent_name=output.agent_name,
+        topic=present_topic(output.topic),
+        period=output.period.value,
+        date_basis=output.date_basis,
+        window=TimelineWindow(
+            from_=window.dates.first,
+            to=window.dates.last,
+            call_count=window.call_count,
+            points=[
+                TimelinePoint(
+                    start=point.start,
+                    end=point.end,
+                    call_count=point.call_count,
+                    has_results=point.has_results,
+                    overall=result_counts(point.overall),
+                    criteria=[timeline_criterion(item) for item in point.criteria],
+                )
+                for point in window.points
+            ],
+        ),
+        comparisons=[comparison(item) for item in output.comparisons],
     )
