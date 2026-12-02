@@ -1,0 +1,96 @@
+"""PostgreSQL reader for the topic-scoped Agent progress snapshot."""
+
+from sqlalchemy import Date, cast, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.entities.progress import DateWindow, ProgressPeriod, ResultCounts
+from backend.frameworks.data_access.performance_trends import finding_count_columns
+from backend.frameworks.database.models import Audit, Conversation, Finding, Topic
+from backend.use_cases.progress import FindingTrend, PeriodCallCount, TopicOption
+
+
+def _scoped_conversations(
+    organization_id: int,
+    agent_id: int,
+    window: DateWindow,
+    period: ProgressPeriod,
+    topic_id: int,
+):
+    if type(topic_id) is not int or topic_id <= 0:
+        raise ValueError("Agent progress requires a positive topic ID")
+    if window.start.utcoffset() is None or window.end.utcoffset() is None:
+        raise ValueError("Agent progress requires a timezone-aware window")
+
+    # Convert to a UTC wall-clock timestamp before truncation and casting to date.
+    utc_time = func.timezone("UTC", Conversation.synthetic_started_at)
+    bucket = cast(func.date_trunc(period.value, utc_time), Date).label("period_start")
+    statement = (
+        select(bucket)
+        .select_from(Conversation)
+        .where(
+            Conversation.organization_id == organization_id,
+            Conversation.agent_id == agent_id,
+            Conversation.topic_id == topic_id,
+            Conversation.synthetic_started_at >= window.start,
+            Conversation.synthetic_started_at < window.end,
+        )
+    )
+    return statement, bucket
+
+
+async def get_agent_performance_trends(
+    session: AsyncSession,
+    *,
+    organization_id: int,
+    agent_id: int,
+    window: DateWindow,
+    period: ProgressPeriod,
+    topic_id: int,
+) -> list[FindingTrend]:
+    """Count persisted findings by UTC period and category for one topic."""
+    base, bucket = _scoped_conversations(
+        organization_id, agent_id, window, period, topic_id
+    )
+    statement = (
+        base.join(Audit)
+        .join(Finding)
+        .add_columns(Finding.category, *finding_count_columns())
+        .group_by(bucket, Finding.category)
+        .order_by(bucket, Finding.category)
+    )
+    rows = await session.execute(statement)
+    return [
+        FindingTrend(day, category, ResultCounts(passes, needs_work, cannot_assess))
+        for day, category, passes, needs_work, cannot_assess in rows
+    ]
+
+
+async def get_agent_conversation_counts(
+    session: AsyncSession,
+    *,
+    organization_id: int,
+    agent_id: int,
+    window: DateWindow,
+    period: ProgressPeriod,
+    topic_id: int,
+) -> list[PeriodCallCount]:
+    """Count dated calls once per UTC period, including calls awaiting findings."""
+    base, bucket = _scoped_conversations(
+        organization_id, agent_id, window, period, topic_id
+    )
+    statement = base.add_columns(func.count()).group_by(bucket).order_by(bucket)
+    rows = await session.execute(statement)
+    return [PeriodCallCount(day, count) for day, count in rows]
+
+
+async def list_organization_topics(
+    session: AsyncSession, *, organization_id: int
+) -> list[TopicOption]:
+    """List all selectable topics for the organization, including empty topics."""
+    statement = (
+        select(Topic.id, Topic.name, Topic.source_dataset)
+        .where(Topic.organization_id == organization_id)
+        .order_by(Topic.name, Topic.source_dataset, Topic.id)
+    )
+    rows = await session.execute(statement)
+    return [TopicOption(topic_id, name, dataset) for topic_id, name, dataset in rows]

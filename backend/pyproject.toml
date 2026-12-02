@@ -28,6 +28,7 @@ profile-conversations = "backend.data.conversation_corpus:main"
 seed-demo-profiles = "backend.data.seed_demo_profiles:main"
 seed-demo-policies = "backend.data.seed_policies:main"
 setup-demo = "backend.data.setup_demo:main"
+seed-progress-demo = "backend.data.seed_progress_demo:main"
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
@@ -41,6 +42,7 @@ dev = [
     "httpx>=0.28.1",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.1",
 ]
 

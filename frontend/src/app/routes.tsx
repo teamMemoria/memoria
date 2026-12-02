@@ -1,4 +1,5 @@
 import { AssessmentRoute } from './AssessmentRoute'
+import { lazy, Suspense } from 'react'
 import { CallOverview } from '../features/call-overview/CallOverview'
 import { Procedure } from '../features/procedure/Procedure'
 import {
@@ -17,6 +18,8 @@ import { KnowledgeDrafts } from '../features/knowledge-drafts/KnowledgeDrafts'
 import { KnowledgeReview } from '../features/knowledge-drafts/KnowledgeReview'
 import { demoScorecardsEnabled } from '../lib/demoLogin'
 
+const ProgressScreen = lazy(() => import('../features/progress/ProgressScreen'))
+
 function RouteMessage({ title, home }: { title: string; home: string }) {
   return (
     <>
@@ -30,6 +33,7 @@ export function AppRoutes({
   viewer,
   onSwitchProfile,
   conversationsApi = null,
+  progressApi = null,
   callApi = null,
   knowledgeApi = null,
   teamReviewApi = null,
@@ -53,6 +57,16 @@ export function AppRoutes({
               viewer.role === role ? <Outlet /> : <RouteMessage title="Page unavailable for your role" home={home} />
             }>
               <Route index element={<Navigate to="conversations" replace />} />
+              {isAgent && (
+                <Route
+                  path="progress"
+                  element={
+                    <Suspense fallback={<p role="status">Loading progress…</p>}>
+                      <ProgressScreen key={viewer.id} viewer={viewer} api={progressApi} />
+                    </Suspense>
+                  }
+                />
+              )}
               <Route path="conversations">
                 <Route index element={isAgent ? (
                   <AgentConversations viewer={viewer} api={conversationsApi} simulation={simulation} />
