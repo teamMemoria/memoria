@@ -16,8 +16,12 @@ from backend.frameworks.http.conversations import AgentDep
 from backend.frameworks.http.dependencies import AgentProgressDep, ProvidersDep
 from backend.frameworks.http.reviews import ReviewerDep
 from backend.interface_adapters.ports import ProgressProvider, Providers
-from backend.interface_adapters.presenters.progress import present_topics
-from backend.schemas.progress import AgentProgress, ProgressTopic
+from backend.interface_adapters.presenters.progress import (
+    present_timeline,
+    present_topics,
+)
+from backend.schemas.progress import AgentProgress, ProgressTimeline, ProgressTopic
+from backend.use_cases.progress import ProgressInput
 
 router = APIRouter()
 
@@ -44,6 +48,24 @@ def progress_query(
 
 
 ProgressQueryDep = Annotated[ProgressQuery, Depends(progress_query)]
+
+
+def timeline_query(
+    start: Annotated[date, Query(alias="from")],
+    end: Annotated[date, Query(alias="to")],
+    topic_id: Annotated[int, Query(alias="topicId", gt=0)],
+) -> ProgressInput:
+    """All three are required. ``from`` and ``to`` are inclusive UTC dates."""
+    try:
+        selection = ProgressInput(DateRange(start, end), topic_id)
+        # The use case's own input rules, checked before anything is read.
+        selection.validate()
+    except ValueError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+    return selection
+
+
+TimelineQueryDep = Annotated[ProgressInput, Depends(timeline_query)]
 
 
 def progress_provider(providers: Providers) -> ProgressProvider:
@@ -101,3 +123,21 @@ async def own_progress_topics(
     except PermissionError as error:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from None
     return present_topics(topics)
+
+
+@router.get("/api/agent/progress/timeline", response_model=ProgressTimeline)
+async def own_progress_timeline(
+    selection: TimelineQueryDep, user: AgentDep, agent_progress: AgentProgressDep
+) -> ProgressTimeline:
+    """The requester's daily results for one topic, and each criterion's change.
+
+    There is no agent ID to choose. A topic outside the requester's organization
+    is the same 404 as a topic that does not exist.
+    """
+    try:
+        output = await agent_progress.progress(user, selection)
+    except RecordNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
+    except PermissionError as error:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from None
+    return present_timeline(output)
