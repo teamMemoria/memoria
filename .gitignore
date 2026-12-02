@@ -9,5 +9,10 @@ __pycache__/
 !.env.example
 *.log
 .DS_Store
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+backend/.coverage
+backend/htmlcov/
 ml/raw/
 ml/output/
