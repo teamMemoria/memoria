@@ -1,0 +1,223 @@
+.progress-screen {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+  max-width: 1440px;
+}
+.progress-screen header {
+  display: grid;
+  gap: 8px;
+}
+.progress-screen form {
+  display: grid;
+  gap: 18px;
+}
+.progress-date-ranges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+  gap: 20px;
+}
+.progress-date-ranges fieldset {
+  border: 1px solid var(--color-border);
+  border-radius: var(--panel-radius);
+  padding: 18px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+.progress-date-ranges legend {
+  font-weight: 600;
+  padding-inline: 8px;
+}
+.progress-screen .field {
+  min-width: 0;
+}
+.progress-date-ranges .field-input {
+  min-width: 0;
+}
+.progress-screen input {
+  min-width: 0;
+  max-width: 100%;
+}
+.progress-filter-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 20px;
+  align-items: end;
+}
+.progress-note,
+.progress-sample {
+  font-size: 14px;
+  color: var(--color-muted);
+  line-height: 1.6;
+}
+.progress-provenance {
+  background: var(--color-table-header);
+  border-left: 3px solid var(--color-link);
+  padding: 12px 16px;
+  font-size: 16px;
+}
+.progress-context {
+  font-weight: 600;
+}
+.progress-trends,
+.progress-screen section {
+  min-width: 0;
+}
+.progress-charts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  min-width: 674px;
+}
+.progress-charts figure {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--panel-radius);
+  padding: 16px;
+}
+.progress-chart-context,
+.progress-charts figcaption {
+  display: grid;
+  gap: 4px;
+  font-size: 16px;
+}
+.progress-charts svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.progress-grid line {
+  stroke: var(--color-table-border);
+}
+.progress-grid text,
+.progress-axis {
+  fill: var(--color-muted);
+  font-size: 16px;
+}
+.progress-series--procedure {
+  color: var(--color-link);
+}
+.progress-series--answer-support {
+  color: var(--color-positive);
+}
+.progress-series--completeness {
+  color: var(--color-attention);
+}
+.progress-series--communication-style {
+  color: #853da6;
+}
+.progress-series polyline {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.progress-series circle {
+  fill: currentColor;
+  stroke: var(--color-canvas);
+  stroke-width: 0.8;
+}
+.progress-table-scroll {
+  overflow-x: auto;
+  margin-top: 16px;
+}
+.progress-screen table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 680px;
+  text-align: left;
+  font-size: 16px;
+}
+.progress-screen th,
+.progress-screen td {
+  padding: 16px;
+  border-bottom: 1px solid var(--color-table-border);
+  vertical-align: top;
+}
+.progress-screen thead {
+  background: var(--color-table-header);
+}
+.progress-sample {
+  display: block;
+  margin-top: 6px;
+}
+.progress-change--improved {
+  color: var(--color-positive);
+}
+.progress-change--declined {
+  color: var(--color-attention);
+}
+@media (max-width: 1000px) {
+  .progress-charts {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .progress-filter-actions {
+    grid-template-columns: 1fr;
+  }
+  .progress-screen h1 {
+    font-size: 36px;
+  }
+}
+
+.progress-rate {
+  display: block;
+  margin-top: 6px;
+}
+.progress-point-detail {
+  min-height: 3.2em;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-muted);
+}
+.progress-series .progress-point-target {
+  fill: transparent;
+  stroke: none;
+}
+.progress-series g[role='button'] {
+  cursor: pointer;
+}
+.progress-series g[role='button']:focus {
+  outline: none;
+}
+.progress-series g[role='button']:focus .progress-point-target {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.progress-point-detail ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+}
+.progress-trends > .field {
+  max-width: 24rem;
+  margin-top: 16px;
+}
+
+.progress-chart-viewport {
+  overflow-x: auto;
+  min-width: 0;
+}
+.progress-selected-day {
+  stroke: var(--color-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+.progress-charts figcaption > * {
+  position: sticky;
+  left: 16px;
+  justify-self: start;
+}
+.progress-chart-empty-note {
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.progress-series g[aria-pressed='true'] circle:not(.progress-point-target) {
+  stroke-width: 2;
+}
