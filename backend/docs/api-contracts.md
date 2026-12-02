@@ -353,7 +353,7 @@ Both routes use the Agent's stored organization and membership.
 
 | Method and path | Response |
 |---|---|
-| `GET /api/agent/progress/topics` | `{id, name, sourceDataset}[]` for the Agent's organization, including empty topics |
+| `GET /api/agent/progress/topics` | `{id, name, sourceDataset}[]` for topics linked to conversations in the Agent's organization |
 | `GET /api/agent/progress/timeline?from=2026-11-04&to=2026-12-01&topicId=7` | Daily counts and per-category comparisons for that topic |
 
 The timeline requires both inclusive calendar dates and a positive `topicId`. It accepts up to

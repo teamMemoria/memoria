@@ -86,10 +86,10 @@ async def get_agent_conversation_counts(
 async def list_organization_topics(
     session: AsyncSession, *, organization_id: int
 ) -> list[TopicOption]:
-    """List all selectable topics for the organization, including empty topics."""
+    """List topics linked to conversations in the organization."""
     statement = (
         select(Topic.id, Topic.name, Topic.source_dataset)
-        .where(Topic.organization_id == organization_id)
+        .where(Topic.organization_id == organization_id, Topic.conversations.any())
         .order_by(Topic.name, Topic.source_dataset, Topic.id)
     )
     rows = await session.execute(statement)
