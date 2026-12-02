@@ -1,4 +1,8 @@
-"""Progress over time, for an Agent and for a Manager looking at one Agent."""
+"""Progress over time, for an Agent and for a Manager looking at one Agent.
+
+The Agent's daily topic timeline (#168) also lives here. Its routes only
+translate: the use case owns the daily counts and first-to-last change.
+"""
 
 from dataclasses import dataclass
 from datetime import date
@@ -7,12 +11,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from backend.entities.progress import DateRange, ProgressPeriod, periods_in
-from backend.errors import ProviderUnavailableError
+from backend.errors import ProviderUnavailableError, RecordNotFoundError
 from backend.frameworks.http.conversations import AgentDep
-from backend.frameworks.http.dependencies import ProvidersDep
+from backend.frameworks.http.dependencies import AgentProgressDep, ProvidersDep
 from backend.frameworks.http.reviews import ReviewerDep
 from backend.interface_adapters.ports import ProgressProvider, Providers
-from backend.schemas.progress import AgentProgress
+from backend.interface_adapters.presenters.progress import present_topics
+from backend.schemas.progress import AgentProgress, ProgressTopic
 
 router = APIRouter()
 
@@ -79,3 +84,20 @@ async def agent_progress(
     if progress is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Agent not found")
     return progress
+
+
+@router.get("/api/agent/progress/topics", response_model=list[ProgressTopic])
+async def own_progress_topics(
+    user: AgentDep, agent_progress: AgentProgressDep
+) -> list[ProgressTopic]:
+    """Every topic in the requester's organization, for the timeline's topic picker.
+
+    Topics with no calls are still listed: choosing one shows an empty timeline.
+    """
+    try:
+        topics = await agent_progress.topics(user)
+    except RecordNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Agent not found") from None
+    except PermissionError as error:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from None
+    return present_topics(topics)
