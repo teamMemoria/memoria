@@ -50,6 +50,14 @@ def _count_result(result: FindingResult):
     return func.count().filter(Finding.result == result)
 
 
+def finding_count_columns():
+    return (
+        _count_result(FindingResult.PASS).label("passes"),
+        _count_result(FindingResult.NEEDS_WORK).label("needs_work"),
+        _count_result(FindingResult.CANNOT_ASSESS).label("cannot_assess"),
+    )
+
+
 def _base_query(agent_id: int, window: DateWindow) -> Select:
     return (
         select()
@@ -94,9 +102,7 @@ async def get_agent_performance_trends(
             Finding.category,
             Conversation.topic_id,
             Topic.name.label("topic_name"),
-            _count_result(FindingResult.PASS).label("passes"),
-            _count_result(FindingResult.NEEDS_WORK).label("needs_work"),
-            _count_result(FindingResult.CANNOT_ASSESS).label("cannot_assess"),
+            *finding_count_columns(),
         )
         .group_by(period_start, Finding.category, Conversation.topic_id, Topic.name)
         .order_by(
@@ -127,9 +133,7 @@ async def _window_counts(
             Finding.category,
             Conversation.topic_id,
             Topic.name.label("topic_name"),
-            _count_result(FindingResult.PASS).label("passes"),
-            _count_result(FindingResult.NEEDS_WORK).label("needs_work"),
-            _count_result(FindingResult.CANNOT_ASSESS).label("cannot_assess"),
+            *finding_count_columns(),
         )
         .group_by(Finding.category, Conversation.topic_id, Topic.name)
     )
@@ -200,9 +204,7 @@ async def get_agent_category_trends(
         .add_columns(
             period_start,
             Finding.category,
-            _count_result(FindingResult.PASS).label("passes"),
-            _count_result(FindingResult.NEEDS_WORK).label("needs_work"),
-            _count_result(FindingResult.CANNOT_ASSESS).label("cannot_assess"),
+            *finding_count_columns(),
         )
         .group_by(period_start, Finding.category)
         .order_by(period_start, Finding.category)

@@ -76,6 +76,32 @@ comparison query is needed: core derives endpoints from the same daily data as t
 Unlinked membership returns empty records; missing membership/topic fails closed. No fallback
 to older unscoped queries is permitted.
 
+### PostgreSQL query implementation (#222)
+
+Inject `backend.frameworks.data_access.agent_progress_queries` as the `ProgressQueryReader`.
+Its finding and call queries use the same organization, Agent, topic, and half-open
+`synthetic_started_at` predicates. PostgreSQL converts the timestamp to UTC before truncating
+to the requested period and casting the bucket to a date. The timeline requests daily buckets.
+
+- The finding query joins calls to their audits and findings through the organization-aware
+  foreign keys. It groups by bucket and category and counts pass, needs-work, and cannot-assess
+  findings separately. Several calls on the same day contribute to the same category counts.
+- The call query groups the scoped conversation rows directly. A dated call awaiting findings
+  still counts once. Calls missing `synthetic_started_at` fall outside the time predicates.
+- The topic query lists all topics in the resolved organization, ordered by name, dataset, and
+  ID. Empty topics are valid selections. Topics with the same name in different datasets keep
+  their own IDs. Empty selections return empty finding and call lists for the core to fill.
+
+The reader uses the caller's session so membership, topics, and counts can share Daniel's
+read-only snapshot. The core calculates rates and endpoint changes from the returned records.
+The queries reuse the existing conversation, audit, and finding schema and indexes.
+The existing Agent and Manager progress queries retain their grouping and response contracts.
+
+Run `uv run pytest tests/test_agent_progress_queries.py tests/test_performance_trends.py
+tests/test_progress_database.py` from `backend/` with disposable PostgreSQL. The tests exercise
+same-day totals, window edges, non-UTC database sessions, pending and undated calls, topics
+with and without results, tenant and Agent isolation, and injection into the real snapshot adapter.
+
 ## HTTP handoff (#223)
 
 - `GET /api/agent/progress/topics` returns `{id, name, sourceDataset}[]`.
