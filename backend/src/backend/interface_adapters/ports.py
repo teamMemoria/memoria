@@ -40,6 +40,7 @@ from backend.schemas.reviews import (
     QueueStatus,
     TeamConversation,
 )
+from backend.use_cases.progress import AgentProgressDataAccess
 from backend.use_cases.record_review_decision import ReviewDecisionRepository
 
 # Every read is scoped to one organization. Methods mirror the frontend's
@@ -256,6 +257,8 @@ class Providers:
     knowledge_review: KnowledgeReviewProvider | None = None
     demo_profiles: DemoProfileProvider | None = None
     progress: ProgressProvider | None = None
+    # The daily topic timeline (#168). Needs the database, like progress.
+    agent_progress: AgentProgressDataAccess | None = None
 
 
 __all__ = ["ConflictError", "ProviderUnavailableError", "RecordNotFoundError"]

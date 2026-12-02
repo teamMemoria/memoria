@@ -36,6 +36,7 @@ from backend.frameworks.narration import DEFAULT_CACHE
 from backend.interface_adapters.demo_profiles import SeededDemoProfiles
 from backend.interface_adapters.ports import Providers
 from backend.use_cases.assessment_runs import AssessmentRunsInteractor
+from backend.use_cases.progress import AgentProgressInteractor
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,11 @@ def create_app(
         app.state.providers.demo_profiles,
         demo_profile_ids() if settings.public_demo else frozenset(),
         any_profile=settings.dev_identity_enabled,
+    )
+    # The daily topic timeline. Without a database (fixtures) its routes answer 503.
+    agent_progress = app.state.providers.agent_progress
+    app.state.agent_progress = (
+        AgentProgressInteractor(agent_progress) if agent_progress else None
     )
     # Analysis always reads and writes PostgreSQL; tests inject their own adapter.
     if settings.layer2_pilot_enabled:

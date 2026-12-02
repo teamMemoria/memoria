@@ -370,6 +370,10 @@ def create_database_providers(
     sessions: SessionFactory, *, authored_policies: AuthoredPolicies | None = None
 ) -> Providers:
     # Imported here because the write providers build on the helpers above.
+    from backend.frameworks.data_access import agent_progress_queries
+    from backend.frameworks.data_access.agent_progress import (
+        DatabaseAgentProgressDataAccess,
+    )
     from backend.frameworks.data_access.feedback import DatabaseFeedbackProvider
     from backend.frameworks.data_access.knowledge_review import (
         DatabaseKnowledgeReviewProvider,
@@ -390,6 +394,10 @@ def create_database_providers(
         knowledge_review=DatabaseKnowledgeReviewProvider(sessions, authored_policies),
         demo_profiles=DatabaseDemoProfileProvider(sessions),
         progress=DatabaseProgressProvider(sessions),
+        # Only the scoped #222 queries; never the older unscoped trend queries.
+        agent_progress=DatabaseAgentProgressDataAccess(
+            sessions, agent_progress_queries
+        ),
     )
 
 

@@ -5,8 +5,10 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.errors import ProviderUnavailableError
 from backend.interface_adapters.demo_profiles import SeededDemoProfiles
 from backend.interface_adapters.ports import Providers
+from backend.use_cases.progress import AgentProgressInputBoundary
 
 
 def get_providers(request: Request) -> Providers:
@@ -23,6 +25,17 @@ def get_demo_profiles(request: Request) -> SeededDemoProfiles:
 
 
 DemoProfilesDep = Annotated[SeededDemoProfiles, Depends(get_demo_profiles)]
+
+
+def get_agent_progress(request: Request) -> AgentProgressInputBoundary:
+    """The daily progress use case, built once at startup. It needs the database."""
+    agent_progress = request.app.state.agent_progress
+    if agent_progress is None:
+        raise ProviderUnavailableError("no agent progress data access configured")
+    return agent_progress
+
+
+AgentProgressDep = Annotated[AgentProgressInputBoundary, Depends(get_agent_progress)]
 
 
 def narration_cache(request: Request) -> Path:
