@@ -4,15 +4,21 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 from backend.entities.progress import DateRange, ProgressPeriod, periods_in
-from backend.errors import ProviderUnavailableError
+from backend.errors import ProviderUnavailableError, RecordNotFoundError
 from backend.frameworks.http.conversations import AgentDep
 from backend.frameworks.http.dependencies import ProvidersDep
 from backend.frameworks.http.reviews import ReviewerDep
 from backend.interface_adapters.ports import ProgressProvider, Providers
-from backend.schemas.progress import AgentProgress
+from backend.interface_adapters.presenters.progress import (
+    present_timeline,
+    present_topic,
+)
+from backend.schemas.progress import AgentProgress, ProgressTimeline, ProgressTopic
+from backend.use_cases.progress import AgentProgressInputBoundary, ProgressInput
 
 router = APIRouter()
 
@@ -41,11 +47,56 @@ def progress_query(
 ProgressQueryDep = Annotated[ProgressQuery, Depends(progress_query)]
 
 
+class TimelineQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: date = Field(alias="from")
+    end: date = Field(alias="to")
+    topic_id: PositiveInt = Field(alias="topicId")
+
+
+def get_agent_progress(request: Request) -> AgentProgressInputBoundary:
+    progress = request.app.state.agent_progress
+    if progress is None:
+        raise ProviderUnavailableError("no Agent timeline provider configured")
+    return progress
+
+
+TimelineDep = Annotated[AgentProgressInputBoundary, Depends(get_agent_progress)]
+
+
 def progress_provider(providers: Providers) -> ProgressProvider:
     # Progress needs the database; the fixtures have no dated results.
     if providers.progress is None:
         raise ProviderUnavailableError("no progress provider configured")
     return providers.progress
+
+
+@router.get("/api/agent/progress/topics", response_model=list[ProgressTopic])
+async def own_progress_topics(
+    user: AgentDep, progress: TimelineDep
+) -> list[ProgressTopic]:
+    """List topic options in the Agent's organization."""
+    try:
+        topics = await progress.topics(user)
+    except RecordNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
+    return [present_topic(topic) for topic in topics]
+
+
+@router.get("/api/agent/progress/timeline", response_model=ProgressTimeline)
+async def own_progress_timeline(
+    user: AgentDep, progress: TimelineDep, query: Annotated[TimelineQuery, Query()]
+) -> ProgressTimeline:
+    """Return daily findings and comparisons for one topic and inclusive date range."""
+    try:
+        selection = ProgressInput(DateRange(query.start, query.end), query.topic_id)
+        output = await progress.progress(user, selection)
+    except ValueError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+    except RecordNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
+    return present_timeline(output)
 
 
 @router.get("/api/agent/progress", response_model=AgentProgress)

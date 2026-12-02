@@ -20,8 +20,21 @@ from backend.schemas.progress import (
     AgentProgress,
     CriterionProgress,
     ProgressPoint,
+    ProgressTimeline,
+    ProgressTopic,
+    TimelineComparison,
+    TimelineCriterion,
+    TimelineEndpoint,
+    TimelinePoint,
+    TimelineWindow,
 )
 from backend.schemas.progress import ResultCounts as ResultCountsResponse
+from backend.use_cases.progress import (
+    AssessedDay,
+    CriterionResult,
+    ProgressOutput,
+    TopicOption,
+)
 
 
 def result_counts(counts: ResultCounts) -> ResultCountsResponse:
@@ -77,4 +90,69 @@ def present_progress(
             )
             for item in periods
         ],
+    )
+
+
+def present_topic(topic: TopicOption) -> ProgressTopic:
+    return ProgressTopic(
+        id=topic.id, name=topic.name, source_dataset=topic.source_dataset
+    )
+
+
+def _timeline_criterion(criterion: CriterionResult) -> TimelineCriterion:
+    criterion_id = CRITERION_FOR_CATEGORY[criterion.category]
+    return TimelineCriterion(
+        id=criterion_id,
+        title=CRITERION_TITLES[criterion_id],
+        counts=result_counts(criterion.counts),
+        assessed=criterion.assessed,
+        pass_rate=criterion.pass_rate,
+    )
+
+
+def _timeline_endpoint(endpoint: AssessedDay | None) -> TimelineEndpoint | None:
+    if endpoint is None:
+        return None
+    return TimelineEndpoint(
+        date=endpoint.date, result=_timeline_criterion(endpoint.result)
+    )
+
+
+def present_timeline(output: ProgressOutput) -> ProgressTimeline:
+    window = output.window
+    comparisons = []
+    for comparison in output.comparisons:
+        criterion_id = CRITERION_FOR_CATEGORY[comparison.category]
+        comparisons.append(
+            TimelineComparison(
+                id=criterion_id,
+                title=CRITERION_TITLES[criterion_id],
+                first=_timeline_endpoint(comparison.first),
+                last=_timeline_endpoint(comparison.last),
+                pass_rate_change_pp=comparison.pass_rate_change_pp,
+            )
+        )
+    return ProgressTimeline(
+        agent_id=output.agent_id,
+        agent_name=output.agent_name,
+        topic=present_topic(output.topic),
+        period=output.period.value,
+        date_basis=output.date_basis,
+        window=TimelineWindow(
+            from_=window.dates.first,
+            to=window.dates.last,
+            call_count=window.call_count,
+            points=[
+                TimelinePoint(
+                    start=point.start,
+                    end=point.end,
+                    call_count=point.call_count,
+                    has_results=point.has_results,
+                    overall=result_counts(point.overall),
+                    criteria=[_timeline_criterion(item) for item in point.criteria],
+                )
+                for point in window.points
+            ],
+        ),
+        comparisons=comparisons,
     )
