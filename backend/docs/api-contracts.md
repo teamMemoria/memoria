@@ -360,10 +360,14 @@ with fixtures they answer `503`.
 | `GET /api/manager/knowledge/drafts?status=&q=&possibleConflicts=` | `KnowledgeDraft[]`, newest first |
 | `GET /api/manager/knowledge/drafts/counts` | `{total, draft, approved, rejected, withPossibleConflicts}` |
 | `GET /api/manager/knowledge/drafts/{draftId}` | `KnowledgeReviewDetail` `{entry, canDecide}` |
+| `POST /api/manager/knowledge/drafts/{draftId}/update/keep` | Keeps an automatic update. Takes `{version}`, returns the `KnowledgeDraft` |
+| `POST /api/manager/knowledge/drafts/{draftId}/update/revert` | Reverts an automatic update. Takes `{version}`, returns the `KnowledgeDraft` |
 
 `KnowledgeDraft` matches `frontend/src/types/knowledge.ts`. It adds the pipeline evidence:
 `question`, `distinctConversationCount`, `duplicateOfId`, `possibleConflicts`, `existingMatches`,
-`mlVerification`, and the role, source key and source version of each passage.
+`mlVerification`, and the role, source key and source version of each passage. An approved draft
+that replaced an older answer also has `update` (`replacedDraftId`, `replacedTitle`,
+`replacedAnswer`, `callsChangedAt`, `support`, `total`) until a Manager keeps or reverts it.
 
 What an import guarantees, each covered by `tests/test_knowledge_import.py`:
 
@@ -381,6 +385,16 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
     create pending drafts.
   - Once one answer has 70% of a topic's calls, the pilot drafts only that answer. The other
     answers become drafts, with conflicts between them, only when the calls are really split.
+  - The pilot only counts the calls since a topic's answer last changed, found with ADWIN (see
+    `docs/knowledge-updates.md`). A newer answer that wins that way replaces the approved one: the
+    old entry is withdrawn, its draft is rejected by the System, and a `knowledge_updates` row
+    flags the change for a Manager. Without a change, an import never publishes over a different
+    approved answer.
+  - Agreement only counts calls that gave one answer. A call that gave two counts for neither and
+    isn't in the total.
+  - Pending pilot drafts the pilot stops suggesting are rejected by the System with a note, unless
+    a Manager edited them. Like any draft only the System rejected, they come back if the calls
+    suggest them again.
 - **Reviewed drafts are left alone.** A draft a reviewer has approved or rejected keeps its content
   when the pipeline sends it again.
 - **Evidence is checked and kept.**
@@ -402,7 +416,8 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
     pipeline draft, including drafts the new output no longer mentions, then set from the output.
   - Conflicts the output no longer reports are removed. So are conflicts with a draft a reviewer
     has rejected, since that answer can't block anything.
-  - Drafts themselves are never removed, so earlier evidence stays available to reviewers.
+  - Drafts themselves are never deleted, so earlier evidence stays available to reviewers. Closing
+    a pilot draft the calls stopped suggesting only changes its status.
 - **Bad values never become a 503 or a 500.**
   - A malformed draft (wrong types, over-long source keys or versions) is skipped and reported.
   - A wrongly typed section of the output refuses the whole import with `422`.
@@ -566,7 +581,12 @@ other-organization/missing drafts 404; stale versions or repeated decisions 409.
 Approval additionally requires the matching independent verification reference
 and no blocking conflict/duplicate. Rejecting a draft resolves its open conflicts,
 so when calls split between two answers, rejecting the wrong one lets the other
-be approved. Supporting Agent quotations do not verify a policy. Decisions record the reviewer and timestamp (plus URL/rejection reason).
+be approved. Supporting Agent quotations do not verify a policy.
+
+Keeping or reverting an automatic update needs the same permission and the draft's
+current version, and only works while the update is open and the draft is approved
+(409 otherwise). Revert withdraws the new answer, rejects it as the Manager, and
+approves the answer it replaced again. Decisions record the reviewer and timestamp (plus URL/rejection reason).
 Approved entries are visible only to their assigned Agents; rejected/pending
 entries never enter Agent knowledge. Automated assessments remain separate.
 

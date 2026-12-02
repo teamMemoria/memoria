@@ -92,6 +92,21 @@ it('keeps tab totals, hover preview and selected status in sync', async () => {
   }
 })
 
+it('flags an approved answer that replaced an older one until it is reviewed', async () => {
+  const api = createDevKnowledgeReviewApi()
+  const entries = await api.listForManager(manager.id)
+  const approved = entries.find(({ status }) => status === 'approved')!
+  const update = {
+    replacedDraftId: 'KD-1', replacedTitle: 'Refund handling', replacedAnswer: 'Refunds take 10 days.',
+    callsChangedAt: '2026-01-05T00:00:00Z', support: 20, total: 26,
+  }
+  openQueue({ ...api, listForManager: async () => entries.map((entry) => entry === approved ? { ...entry, update } : entry) })
+  await screen.findByRole('table')
+  expect(tabs()).toEqual(['Pending review (3)', 'Approved (0)', 'Flagged (2)', 'Rejected (1)'])
+  fireEvent.click(screen.getByRole('tab', { name: 'Flagged (2)' }))
+  expect(rows()).toContain(approved.title)
+})
+
 it('keeps the tab and URL-backed search on return from a draft', async () => {
   const { router } = openQueue()
   await screen.findByRole('searchbox')

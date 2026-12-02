@@ -109,7 +109,6 @@ export function createHttpApis(baseUrl = '', simulation = false) {
       request(user, `${callPath('manager', id)}/findings/${encodeURIComponent(findingId)}/decision`, decision, 'POST'),
   }
   const knowledgeReviewApi: KnowledgeReviewApi = {
-    generateDrafts: pilot ? (user) => request(user, '/api/manager/knowledge/imports', undefined, 'POST') : undefined,
     editDraft: (user, id, content) => request(user, `${draftPath(id)}/content`, content, 'PUT'),
     attachVerification: (user, id, reference) => request(user, `${draftPath(id)}/verification`, reference, 'PUT'),
     listForManager: (user) => request(user, '/api/manager/knowledge/drafts'),
@@ -118,6 +117,8 @@ export function createHttpApis(baseUrl = '', simulation = false) {
       request(user, `${draftPath(id)}/approve`, { verifiedReferenceUrl, version, authoredPolicyVersion }, 'POST'),
     reject: (user, id, reason, version) => request(user, `${draftPath(id)}/reject`, { reason, version }, 'POST'),
     unapprove: (user, id, version) => request(user, `${draftPath(id)}/unapprove`, { version }, 'POST'),
+    reviewUpdate: (user, id, choice, version) =>
+      request(user, `${draftPath(id)}/update/${choice}`, { version }, 'POST'),
   }
   return {
     viewerApi,

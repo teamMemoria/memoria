@@ -3,9 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from backend.core.config import Settings
-from backend.data.demo_profiles import demo_profile_ids
 from backend.frameworks.http.auth import get_settings
-from backend.frameworks.http.dependencies import ProvidersDep
+from backend.frameworks.http.dependencies import DemoProfilesDep
 from backend.schemas import DemoProfile
 
 router = APIRouter(prefix="/api/demo")
@@ -14,14 +13,10 @@ router = APIRouter(prefix="/api/demo")
 @router.get("/profiles", response_model=list[DemoProfile])
 async def list_demo_profiles(
     settings: Annotated[Settings, Depends(get_settings)],
-    providers: ProvidersDep,
+    demo_profiles: DemoProfilesDep,
 ) -> list[DemoProfile]:
     # Picking a profile is how the demo signs in, so the list needs no identity.
     # It only exists where X-Dev-User is accepted; elsewhere it is a 404.
-    if not settings.demo_profile_selection_enabled or providers.demo_profiles is None:
+    if not settings.demo_profile_selection_enabled or not demo_profiles.available:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
-    profiles = await providers.demo_profiles.list_profiles()
-    if not settings.dev_identity_enabled:
-        allowed = demo_profile_ids()
-        profiles = [profile for profile in profiles if profile.id in allowed]
-    return profiles
+    return await demo_profiles.list_profiles()

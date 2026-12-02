@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.interface_adapters.demo_profiles import SeededDemoProfiles
 from backend.interface_adapters.ports import Providers
 
 
@@ -14,6 +15,14 @@ def get_providers(request: Request) -> Providers:
 
 
 ProvidersDep = Annotated[Providers, Depends(get_providers)]
+
+
+def get_demo_profiles(request: Request) -> SeededDemoProfiles:
+    """Who can be picked on the entry screen, and who may sign in as a demo user."""
+    return request.app.state.demo_profiles
+
+
+DemoProfilesDep = Annotated[SeededDemoProfiles, Depends(get_demo_profiles)]
 
 
 def narration_cache(request: Request) -> Path:

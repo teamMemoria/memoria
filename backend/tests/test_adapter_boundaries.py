@@ -8,6 +8,7 @@ cover the layer around them: adapters must not reach into frameworks, and the
 from pathlib import Path
 
 import pytest
+from ml import metrics
 
 from tests.architecture_rules import imported_modules, violations
 
@@ -35,6 +36,15 @@ ML_IMPORTERS = {
 PURE_ML_METRICS = ["prepare", "luna", "followup_task", "resolution_claims", "score"]
 
 
+# Modules outside data/ allowed to import from it. data/ holds CLI scripts and the
+# demo profiles file; the app reads them only at composition. drafts.py still
+# reads Layer 2 claims through data/value_claims.py (a follow-up from #202).
+DATA_IMPORTERS = {
+    "main.py",
+    "interface_adapters/drafts.py",
+}
+
+
 def module_name(path: Path) -> str:
     return "backend." + ".".join(path.relative_to(BACKEND).with_suffix("").parts)
 
@@ -56,6 +66,16 @@ def test_adapters_do_not_import_frameworks():
         assert not file_imports(path, "backend.frameworks"), path
 
 
+def test_only_the_listed_modules_import_data_scripts():
+    importers = {
+        str(path.relative_to(BACKEND))
+        for path in BACKEND.rglob("*.py")
+        if path.relative_to(BACKEND).parts[0] != "data"
+        and file_imports(path, "backend.data")
+    }
+    assert importers <= DATA_IMPORTERS, importers - DATA_IMPORTERS
+
+
 def test_only_the_listed_modules_import_ml():
     importers = {
         str(path.relative_to(BACKEND))
@@ -67,7 +87,7 @@ def test_only_the_listed_modules_import_ml():
 
 @pytest.mark.parametrize("name", PURE_ML_METRICS)
 def test_ml_metrics_have_no_io_dependencies(name):
-    path = ROOT / "ml/metrics" / f"{name}.py"
+    path = Path(metrics.__file__).parent / f"{name}.py"
     assert not violations(path.read_text(), f"ml.metrics.{name}", layer="ml"), path
 
 

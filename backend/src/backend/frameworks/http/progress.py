@@ -1,3 +1,5 @@
+"""Progress over time, for an Agent and for a Manager looking at one Agent."""
+
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated

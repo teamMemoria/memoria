@@ -42,6 +42,17 @@ export type KnowledgeDecision = {
   decidedAt: string
 }
 
+// An approved answer an import replaced because the calls changed. Shown on
+// the new answer until a Manager keeps or reverts it.
+export type KnowledgeUpdateNotice = {
+  replacedDraftId: string
+  replacedTitle: string
+  replacedAnswer: string
+  callsChangedAt: string
+  support: number
+  total: number
+}
+
 // A knowledge entry as Managers see it in the review queue.
 export type KnowledgeDraft = KnowledgeEntry & {
   question?: string | null
@@ -57,6 +68,7 @@ export type KnowledgeDraft = KnowledgeEntry & {
   canAttachVerification?: boolean
   authoredPolicyVersion?: string | null
   duplicateOfId?: string | null
+  update?: KnowledgeUpdateNotice | null
 }
 
 export type KnowledgeReviewDetail = {
@@ -75,7 +87,6 @@ export type KnowledgeDraftContent = {
 export interface KnowledgeReviewApi {
   // Transport capability, separate from the Manager permission returned by the server.
   decisionsAvailable?: boolean
-  generateDrafts?(managerId: string): Promise<{ created: number; skipped: unknown[] }>
   editDraft?(
     managerId: string,
     entryId: string,
@@ -105,6 +116,12 @@ export interface KnowledgeReviewApi {
     version?: string,
   ): Promise<KnowledgeDraft>
   unapprove(managerId: string, entryId: string, version: string): Promise<KnowledgeDraft>
+  reviewUpdate?(
+    managerId: string,
+    entryId: string,
+    choice: 'keep' | 'revert',
+    version: string,
+  ): Promise<KnowledgeDraft>
 }
 
 export function canDecideKnowledge(entry: KnowledgeDraft) {

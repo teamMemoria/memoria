@@ -50,7 +50,7 @@ You are a support agent who wants to identify one practical improvement from a r
 4. Select an entry and inspect its content, source conversations, and any verification reference.
 5. Use the available controls to edit, approve, reject, or unapprove it. Rejection requires a reason.
 
-When the Layer 2 pilot is enabled, **Generate pilot drafts** extracts recurring facts. Eligible consensus candidates can be approved automatically; conflicts and other drafts remain available for review. If calls are split between two answers, reject the wrong one and the other can be approved.
+When the Layer 2 pilot is enabled, the knowledge import (`POST /api/manager/knowledge/imports`) extracts recurring facts. Eligible consensus candidates can be approved automatically; conflicts and other drafts remain available for review. If calls are split between two answers, reject the wrong one and the other can be approved. If the calls change to a new answer over time, it replaces the old one and is flagged so a Manager can keep or revert it (see [docs/knowledge-updates.md](docs/knowledge-updates.md)).
 
 **The hosted profile picker is public demo access. Anyone with the link can choose a listed profile, including Manager. It is not an authentication system.**
 

@@ -37,10 +37,12 @@ import { queueTabFor, queueTabs } from './draftsQueue'
 import { KnowledgeDocument } from './KnowledgeDocument'
 import { KnowledgeDraftEditor } from './KnowledgeDraftEditor'
 import { KnowledgeSources } from './KnowledgeSources'
+import { UpdateNotice } from './UpdateNotice'
 import './knowledge-drafts.css'
 
 const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' })
 
+// Long guidance reads better in short chunks, so split it every two sentences.
 function readableParagraphs(paragraph: string) {
   const sentences = Array.from(sentenceSegmenter.segment(paragraph), ({ segment }) => segment)
   const paragraphs: string[] = []
@@ -112,6 +114,8 @@ function ReviewContent({
   const initialContent = { title, question, guidance: entry.paragraphs.join('\n\n') }
   const edit = canEdit && canDecide && needsDecision ? api.editDraft : undefined
   const attach = api.attachVerification
+  // An approved entry still shows the decision area if it has a duplicate or a
+  // possible conflict, so the Manager can still deal with it.
   const showDecision = entry.status !== 'approved' || Boolean(entry.duplicateOfId || entry.possibleConflicts?.length)
   const { submit: attachSource, saving: attaching, failed: attachmentError } = useSubmission()
 
@@ -239,6 +243,16 @@ function ReviewContent({
           </Dialog>
         )}
       </header>
+      {entry.status === 'approved' && entry.update && (
+        <UpdateNotice
+          notice={entry.update}
+          entry={entry}
+          api={api}
+          managerId={managerId}
+          canReview={decisionAllowed}
+          onDecided={onDecided}
+        />
+      )}
       {api.decisionsAvailable === false && <Panel title="Decision">
         <p>Knowledge drafts are read-only in this demo. Approve and reject are not available yet.</p>
       </Panel>}
@@ -398,6 +412,7 @@ export function KnowledgeReview({
   return (
     <div className="knowledge-drafts knowledge-review">
       {back}
+      {/* A new version or source remounts the form so no stale input is left behind. */}
       <ReviewContent
         key={`${entry.id}:${entry.version}:${entry.verificationReference?.url}`}
         api={api}
@@ -410,6 +425,7 @@ export function KnowledgeReview({
             ? {
                 ...previous,
                 entry: decided,
+                // Unapproving puts the entry back to draft, which makes it editable.
                 canEdit: previous.canEdit || (
                   previous.canDecide && previous.entry.status === 'approved' && decided.status === 'draft'
                 ),

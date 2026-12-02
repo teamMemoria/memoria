@@ -69,28 +69,10 @@ export function KnowledgeDrafts({ viewer, api }: Props) {
   const { params, filter: setParam, query, search } = useWorkspaceSearch({ tab: 'pending' })
   const read = useCallback(() => api!.listForManager(viewer.id), [api, viewer.id])
   const state = useResource(api ? read : null)
-  const [generating, setGenerating] = useState(false)
-  const [generationMessage, setGenerationMessage] = useState('')
   const [previewTab, setPreviewTab] = useState<QueueTab | null>(null)
-
-  async function generateDrafts() {
-    if (!api?.generateDrafts || generating) return
-    setGenerating(true)
-    setGenerationMessage('')
-    try {
-      const result = await api.generateDrafts(viewer.id)
-      setGenerationMessage(`New drafts: ${result.created}. Skipped: ${result.skipped.length}.`)
-      state.retry()
-    } catch {
-      setGenerationMessage('Draft generation could not finish.')
-    } finally {
-      setGenerating(false)
-    }
-  }
   const requestedTab = params.get('tab')
   const selectedTab: QueueTab = isQueueTab(requestedTab) ? requestedTab : 'pending'
   const tab = previewTab ?? selectedTab
-
 
   const drafts = state.status === 'ready' ? state.data : []
   const entries = hostedDemoScorecardsEnabled()
@@ -143,12 +125,6 @@ export function KnowledgeDrafts({ viewer, api }: Props) {
   return (
     <div className="knowledge-drafts">
       <h1>Knowledge drafts</h1>
-      {api?.generateDrafts && (
-        <Button variant="secondary" onClick={() => void generateDrafts()} disabled={generating}>
-          {generating ? 'Generating…' : 'Generate pilot drafts'}
-        </Button>
-      )}
-      {generationMessage && <p role="status">{generationMessage}</p>}
       {!api ? (
         <Panel title="Knowledge review unavailable">
           <p>Knowledge review is not connected.</p>

@@ -49,9 +49,13 @@ def binding(request, category, rows, references):
     )
 
 
-def _masked(text):
-    # Canonical transcripts are already masked. Withhold standalone credentials
-    # and code values that may survive the canonical identifier matcher.
+def masked(text):
+    """Text safe to show or send: hide credentials the transcript masking missed.
+
+    Canonical transcripts are already masked. This withholds standalone
+    credentials and code values that may survive the canonical identifier
+    matcher. Shared with the backend's policy scoring, so it is public.
+    """
     if re.fullmatch(r"(?=.{4,16}$)(?=.*\d)[A-Za-z0-9-]+", text.strip()):
         return "[IDENTIFIER]"
     text = re.sub(
@@ -89,12 +93,12 @@ def make_task(request, common, category, rows, references):
             {
                 "id": turn["turn_id"],
                 "speaker": turn["speaker"],
-                "text": _masked(turn["text"]),
+                "text": masked(turn["text"]),
             }
             for turn in events
         ],
         "references": [
-            {"id": ref["id"], "text": _masked(ref["text"])} for ref in references
+            {"id": ref["id"], "text": masked(ref["text"])} for ref in references
         ],
     }
     fields = {

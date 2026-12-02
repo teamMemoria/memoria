@@ -50,11 +50,13 @@ class ImportResult:
     conflicts_stored: int = 0
 
 
-def _text(value: Any) -> bool:
+def is_text(value: Any) -> bool:
+    """A non-blank string. Shared with the import service's own checks."""
     return isinstance(value, str) and bool(value.strip())
 
 
-def _similarity(value: Any) -> Decimal | None:
+def similarity_score(value: Any) -> Decimal | None:
+    """A similarity as a 4-place Decimal, or None if it is not a number."""
     try:
         number = Decimal(str(value)).quantize(Decimal("0.0001"))
     except (InvalidOperation, ValueError):
@@ -90,7 +92,7 @@ def check_output(organization_id: str, output: Any) -> None:
             or draft.get("trusted") is not False
             or draft.get("audit_eligible") is not False
             or draft.get("company_id") != organization_id
-            or not _text(draft.get("draft_id"))
+            or not is_text(draft.get("draft_id"))
             or len(draft["draft_id"]) > 100
         ):
             raise ImportRejectedError(
@@ -99,7 +101,7 @@ def check_output(organization_id: str, output: Any) -> None:
 
 
 @dataclass
-class _Passage:
+class CitedPassage:
     role: str
     conversation_key: tuple[str, str]
     turn_number: int
@@ -110,7 +112,7 @@ class _Passage:
     source_version: str
 
 
-def _passages(draft: dict[str, Any]) -> list[_Passage]:
+def cited_passages(draft: dict[str, Any]) -> list[CitedPassage]:
     """Every cited passage, or DraftSkippedError if any is malformed."""
     cited = [("question", p) for p in draft.get("question_passages") or []]
     cited += [("answer", p) for p in draft.get("answer_passages") or []]
@@ -130,14 +132,14 @@ def _passages(draft: dict[str, Any]) -> list[_Passage]:
         span = passage.get("span")
         speaker = passage.get("speaker")
         if (
-            not _text(source_key)
+            not is_text(source_key)
             or len(source_key) > 200
             or ":" not in source_key
             or turn is None
             or not isinstance(speaker, str)
             or speaker not in PASSAGE_SPEAKERS
-            or not _text(passage.get("quote"))
-            or not _text(passage.get("source_version"))
+            or not is_text(passage.get("quote"))
+            or not is_text(passage.get("source_version"))
             or len(passage["source_version"]) > 100
             or not isinstance(span, list)
             or len(span) != 2
@@ -147,7 +149,7 @@ def _passages(draft: dict[str, Any]) -> list[_Passage]:
             raise DraftSkippedError("invalid-passage")
         dataset, original_id = source_key.split(":", 1)
         passages.append(
-            _Passage(
+            CitedPassage(
                 role=role,
                 conversation_key=(dataset, original_id),
                 turn_number=int(turn.group(1)),

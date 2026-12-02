@@ -4,8 +4,15 @@ Publication is a separate decision after inference.
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from math import sqrt
+
+from backend.entities.answer_changes import (
+    DEFAULT_CHANGES,
+    ChangeSettings,
+    window_start,
+)
 
 
 @dataclass(frozen=True)
@@ -32,7 +39,7 @@ class Claim:
 
     ``scope`` is (category, membership levels, unit): only claims with the same
     scope can be about the same thing. ``subject`` is the words saying what the
-    value is about.
+    value is about. ``at`` is when the call happened, if known.
     """
 
     call_id: str
@@ -40,6 +47,7 @@ class Claim:
     value: str
     subject: frozenset[str]
     quote: str = ""
+    at: datetime | None = None
 
 
 @dataclass
@@ -49,6 +57,7 @@ class Topic:
     values_by_call: dict[str, set[str]]
     example: dict[str, str]
     members: set[tuple[str, frozenset[str]]] = field(default_factory=set)
+    times: dict[str, datetime | None] = field(default_factory=dict)
 
     def votes(self) -> list[tuple[str, int]]:
         """Calls per value, most first. A call that gave several values doesn't vote."""
@@ -57,9 +66,14 @@ class Topic:
         )
         return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
 
+    def voting_calls(self) -> int:
+        """Calls that gave one answer. A call that gave several can't count for or
+        against any of them, so it's left out of the total too."""
+        return sum(len(values) == 1 for values in self.values_by_call.values())
+
     def decide(self, s: AgreementSettings) -> str:
         """``candidate``, ``conflict`` (for a manager) or ``undecided``."""
-        votes, calls = self.votes(), len(self.values_by_call)
+        votes, calls = self.votes(), self.voting_calls()
         if not votes:
             return "undecided"
         if agrees(votes[0][1], calls, s):
@@ -71,6 +85,28 @@ class Topic:
             if sum(n >= s.conflict_calls for _, n in votes) >= 2
             else "undecided"
         )
+
+    def since_change(
+        self, settings: ChangeSettings = DEFAULT_CHANGES
+    ) -> tuple["Topic", datetime | None]:
+        """This topic with only the calls since its answer last changed.
+
+        Returns the topic as it is, and None, when nothing changed or when a
+        call has no date, since then the calls can't be put in order.
+        """
+        calls = self.values_by_call
+        if not calls or any(self.times.get(call) is None for call in calls):
+            return self, None
+        voting = sorted(
+            (call for call, values in calls.items() if len(values) == 1),
+            key=lambda call: (self.times[call], call),
+        )
+        start = window_start([next(iter(calls[call])) for call in voting], settings)
+        if start == 0:
+            return self, None
+        since = self.times[voting[start]]
+        recent = {call: v for call, v in calls.items() if self.times[call] >= since}
+        return replace(self, values_by_call=recent), since
 
 
 def similarity(a: Counter, b: Counter) -> float:
@@ -88,6 +124,7 @@ def learn(claims: list[Claim], s: AgreementSettings = DEFAULT) -> list[Topic]:
     """
     groups: dict[tuple, set[str]] = defaultdict(set)
     examples: dict[tuple, str] = {}
+    times = {c.call_id: c.at for c in claims}
     for c in claims:
         groups[c.scope, c.value, c.subject].add(c.call_id)
         key = (c.scope, c.value, c.subject)
@@ -108,6 +145,7 @@ def learn(claims: list[Claim], s: AgreementSettings = DEFAULT) -> list[Topic]:
         best.example.setdefault(value, examples[scope, value, subject])
         for call in calls:
             best.values_by_call[call].add(value)
+            best.times[call] = times[call]
 
     merged = True
     while merged:
@@ -122,6 +160,7 @@ def learn(claims: list[Claim], s: AgreementSettings = DEFAULT) -> list[Topic]:
                     a.words.update(b.words)
                     a.members.update(b.members)
                     a.example = {**b.example, **a.example}
+                    a.times.update(b.times)
                     for call, values in b.values_by_call.items():
                         a.values_by_call[call] |= values
                     topics.remove(b)

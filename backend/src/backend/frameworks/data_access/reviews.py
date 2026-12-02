@@ -15,8 +15,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.data.demo_profiles import profile_display_name
 from backend.entities.identity import Permission
+from backend.entities.profiles import profile_display_name
 from backend.entities.results import OUTCOME_FOR_NAME, RESULT_FOR_NAME
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (

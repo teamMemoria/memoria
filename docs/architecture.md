@@ -55,6 +55,7 @@ backend/src/backend/
 ├── errors.py                # dependency-free shared application errors
 ├── entities/
 │   ├── identity.py           # ownership and permissions
+│   ├── profiles.py           # how demo profiles are told apart and named
 │   ├── results.py            # stored vocabulary, API names and their lookups
 │   ├── knowledge.py          # decision input, version and reference gates
 │   ├── knowledge_health.py   # recent support, staleness and dispute rules
@@ -90,7 +91,7 @@ backend/src/backend/
 ├── schemas/                  # public API contracts
 └── data/                     # import/seed/CLI edges
 
-ml/
+ml/src/ml/
 ├── entities.py               # stable assessment vocabulary
 ├── metric_categories/        # scoring catalogue and category templates
 ├── metrics/                  # template preparation, scoring and Luna reviews
@@ -162,7 +163,9 @@ flowchart LR
 - Import guards cover `entities/`, `use_cases/`, ML helpers and presenters.
   `test_adapter_boundaries.py` adds the adapter layer: adapters cannot import
   `frameworks/`, only a listed set of modules may import `ml`, and the scorer's
-  `ml/metrics` helpers must stay free of I/O. The guards are not a claim that every
+  `ml.metrics` helpers must stay free of I/O. Only `main.py` (and, for now,
+  `drafts.py`) may import the `data/` scripts; demo sign-in goes through one
+  `SeededDemoProfiles` built in `create_app()`. The guards are not a claim that every
   possible dynamic import or future dependency is proven safe.
 - The general check rules (outcomes, combining findings, recorded actions, policy
   references) are in `entities/checks.py`. The ABCD wording that finds the evidence

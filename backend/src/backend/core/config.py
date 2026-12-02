@@ -115,7 +115,9 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Settings for entry points that have no app to ask: scripts and Alembic.
+
+    The app itself is given its settings by ``create_app()``. Nothing is read
+    when this module is imported, so importing it never fails on bad settings.
+    """
     return Settings()
-
-
-settings = get_settings()

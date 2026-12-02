@@ -60,6 +60,28 @@ def test_a_call_counts_once_and_a_list_of_values_does_not_vote():
     assert listed.votes() == [] and listed.decide(AgreementSettings()) == "undecided"
 
 
+def mixed(n):
+    """`n` calls that each gave both answers."""
+    return [
+        Claim(f"m{i}", SCOPE, v, PROMO) for i in range(n) for v in ("7 days", "30 days")
+    ]
+
+
+def test_a_call_with_two_answers_doesnt_count_against_agreement():
+    # All 10 calls with one answer agree. Counting the 5 mixed calls in the
+    # total made that 10 of 15 (67%), short of 70%.
+    (topic,) = learn(calls(["7 days"] * 10) + mixed(5))
+    assert topic.voting_calls() == 10
+    assert topic.decide(AgreementSettings()) == "candidate"
+
+
+def test_a_call_with_two_answers_doesnt_count_toward_the_minimum():
+    # Only 9 calls give one answer, so nothing is decided yet. Counting the
+    # mixed calls made it 9 of 12, enough for a candidate.
+    (topic,) = learn(calls(["7 days"] * 9) + mixed(3))
+    assert topic.decide(AgreementSettings()) == "undecided"
+
+
 def test_same_value_can_answer_different_questions_and_scopes_stay_apart():
     refunds = calls(["7 days"] * 10, 100, REFUND) + calls(["5 days"] * 10, 200, REFUND)
     gold = calls(["30 days"] * 10, 300, scope=("promo_code_invalid", ("gold",), "days"))
