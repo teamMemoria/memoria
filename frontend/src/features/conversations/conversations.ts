@@ -40,6 +40,7 @@ export type Conversation = {
   agentId: string
   agentName: string
   date: string | null
+  syntheticDate?: string | null
   automatedResult: AutomatedResult
   reviewStatus: ReviewStatus | null
 }
@@ -52,13 +53,17 @@ export function formatConversationDate(date: string | null) {
   return formatDate(date, 'Date not recorded')
 }
 
+export function conversationDate(conversation: Conversation) {
+  return conversation.date ?? conversation.syntheticDate ?? null
+}
+
 export function getAgentConversations(
   conversations: Conversation[],
   agentId: string,
 ) {
   return conversations
     .filter((conversation) => conversation.agentId === agentId)
-    .sort((first, second) => (second.date ?? '').localeCompare(first.date ?? ''))
+    .sort((first, second) => (conversationDate(second) ?? '').localeCompare(conversationDate(first) ?? ''))
 }
 
 export function filterConversations(
@@ -73,13 +78,14 @@ export function filterConversations(
       ((status === 'processing' || status === 'unavailable')
         ? conversation.automatedResult === status
         : conversation.reviewStatus === status)
+    const date = conversationDate(conversation)
     const searchableText = [
       conversation.id,
       conversation.sourceId,
       conversation.topic,
       conversation.agentName,
-      conversation.date,
-      formatConversationDate(conversation.date),
+      date,
+      formatConversationDate(date),
       automatedResultLabels[conversation.automatedResult],
       conversation.reviewStatus &&
         reviewStatusLabels[conversation.reviewStatus],
