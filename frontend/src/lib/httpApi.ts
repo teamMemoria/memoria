@@ -88,9 +88,8 @@ export function createHttpApis(baseUrl = '', simulation = false) {
     listForAgent: (user) => request(user, '/api/agent/conversations'),
   }
   const progressApi: ProgressApi = {
-    listTopics: (user) => request(user, '/api/agent/progress/topics'),
     progress: (user, selection) => {
-      const query = new URLSearchParams({from:selection.from,to:selection.to,topicId:String(selection.topicId)})
+      const query = new URLSearchParams({ from: selection.from, to: selection.to })
       return request(user, `/api/agent/progress/timeline?${query}`)
     },
   }

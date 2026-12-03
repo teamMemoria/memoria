@@ -61,6 +61,13 @@ class DemoScorecards:
         card = self.by_source.get(record.source_id or "")
         return card if card and card.agent_name == record.agent_name else None
 
+    def cards_for_agent(self, agent_name: str) -> dict[str, CallReview]:
+        return {
+            source_id: card
+            for source_id, card in self.by_source.items()
+            if card.agent_name == agent_name
+        }
+
     def conversations[Row: Conversation](self, rows: list[Row]) -> list[Row]:
         visible = []
         for row in rows:

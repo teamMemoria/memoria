@@ -12,7 +12,6 @@ function ConversationDateCell({ row }: { row: Conversation }) {
   return (
     <td>
       {date ? <time dateTime={date}>{formatConversationDate(date)}</time> : formatConversationDate(null)}
-      {!row.date && row.syntheticDate && <span className="metadata-note">Synthetic</span>}
     </td>
   )
 }

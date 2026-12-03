@@ -6,11 +6,10 @@ import {
 } from './presenter'
 import { progressFixture } from '../../test/progressFixture'
 
-it('defaults to one range covering 28 complete UTC days with no topic selected', () => {
+it('defaults to the last 56 complete UTC days', () => {
   expect(defaultSelection(new Date('2026-12-01T00:10:00Z'))).toEqual({
-    from: '2026-11-03',
+    from: '2026-10-06',
     to: '2026-11-30',
-    topicId: 0,
   })
 })
 it.each([
@@ -19,25 +18,21 @@ it.each([
   { from: '2026-11-29' },
   { to: '9999-12-31' },
   { from: '2020-01-01' },
-  { topicId: 0 },
-  { topicId: -1 },
-  { topicId: 1.5 },
-])('rejects invalid range/topic %j', (change) => {
+])('rejects invalid range %j', (change) => {
   expect(
     validateSelection({
       from: '2026-11-01',
       to: '2026-11-28',
-      topicId: 7,
       ...change,
     }),
   ).not.toBeNull()
 })
 it('allows one selected day and 366 days', () => {
   expect(
-    validateSelection({ from: '2026-11-01', to: '2026-11-01', topicId: 7 }),
+    validateSelection({ from: '2026-11-01', to: '2026-11-01' }),
   ).toBeNull()
   expect(
-    validateSelection({ from: '2024-01-01', to: '2024-12-31', topicId: 7 }),
+    validateSelection({ from: '2024-01-01', to: '2024-12-31' }),
   ).toBeNull()
 })
 it('shows actual first/last dates, counts, change and gaps on one timeline', () => {
@@ -76,4 +71,16 @@ it('does not round a small nonzero change to a misleading zero', () => {
   const data = progressFixture()
   data.comparisons[0].passRateChangePp = 0.01
   expect(presentProgress(data).rows[0].change).toBe('+<0.1 pp')
+})
+
+it('presents recorded scorecard percentages and counts as scores', () => {
+  const data = progressFixture()
+  data.metricBasis = 'score'
+  Object.assign(data.window.points[0].criteria[0], { averageScore: 0, scoredCalls: 2 })
+  Object.assign(data.comparisons[0].first!.result, { averageScore: 0, scoredCalls: 2 })
+  data.comparisons[0].scoreChangePp = 42
+  const view = presentProgress(data)
+  expect(view.metric).toBe('score')
+  expect(view.days[0].criteria[0]).toMatchObject({ rate: '0.0%', sample: '2 scored conversations' })
+  expect(view.rows[0].change).toBe('+42.0 pp')
 })

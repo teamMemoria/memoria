@@ -107,6 +107,8 @@ def _timeline_criterion(criterion: CriterionResult) -> TimelineCriterion:
         counts=result_counts(criterion.counts),
         assessed=criterion.assessed,
         pass_rate=criterion.pass_rate,
+        average_score=criterion.average_score,
+        scored_calls=len(criterion.scores) or None,
     )
 
 
@@ -130,14 +132,18 @@ def present_timeline(output: ProgressOutput) -> ProgressTimeline:
                 first=_timeline_endpoint(comparison.first),
                 last=_timeline_endpoint(comparison.last),
                 pass_rate_change_pp=comparison.pass_rate_change_pp,
+                score_change_pp=comparison.change_pp
+                if output.metric_basis == "score"
+                else None,
             )
         )
     return ProgressTimeline(
         agent_id=output.agent_id,
         agent_name=output.agent_name,
-        topic=present_topic(output.topic),
+        topic=present_topic(output.topic) if output.topic is not None else None,
         period=output.period.value,
         date_basis=output.date_basis,
+        metric_basis=output.metric_basis,
         window=TimelineWindow(
             from_=window.dates.first,
             to=window.dates.last,

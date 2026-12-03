@@ -69,8 +69,8 @@ describe('Agent call review', () => {
 
     const table = await screen.findByRole('table')
     expect(within(table).getByRole('columnheader', { name: 'Date' })).toBeTruthy()
-    const synthetic = within(table).getByRole('cell', { name: /Nov 6, 2026/ })
-    expect(within(synthetic).getByText('Synthetic')).toBeTruthy()
+    expect(within(table).getByRole('cell', { name: 'Nov 6, 2026' })).toBeTruthy()
+    expect(within(table).queryByText('Synthetic')).toBeNull()
     expect(within(table).getByRole('cell', { name: 'Date not recorded' })).toBeTruthy()
     expect(within(table).queryByText('Nov 30, 2026')).toBeNull()
     expect(Array.from(table.querySelectorAll('time'), (time) => time.dateTime)).toEqual(

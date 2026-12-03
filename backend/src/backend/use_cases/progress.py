@@ -1,4 +1,4 @@
-"""An Agent's daily findings and first-to-last change for one selected topic.
+"""An Agent's daily results and first-to-last change for their conversations.
 
 The persistence port supplies a consistent, membership-scoped snapshot. Daily
 aggregation and endpoint selection belong here, independent of SQL and HTTP.
@@ -18,6 +18,8 @@ from backend.entities.progress import (
 )
 from backend.entities.results import FindingCategory
 
+MetricBasis = Literal["pass-rate", "score"]
+
 
 @dataclass(frozen=True)
 class TopicOption:
@@ -29,10 +31,10 @@ class TopicOption:
 @dataclass(frozen=True)
 class ProgressInput:
     dates: DateRange
-    topic_id: int
+    topic_id: int | None = None
 
     def validate(self) -> None:
-        if self.topic_id <= 0:
+        if self.topic_id is not None and self.topic_id <= 0:
             raise ValueError("Choose a valid topic.")
         try:
             self.dates.window()
@@ -57,17 +59,25 @@ class PeriodCallCount:
 
 
 @dataclass(frozen=True)
+class ScoredConversation:
+    day: date
+    scores: tuple[tuple[FindingCategory, float], ...]
+
+
+@dataclass(frozen=True)
 class WindowRecords:
     trends: tuple[FindingTrend, ...] = ()
     calls: tuple[PeriodCallCount, ...] = ()
+    scored_conversations: tuple[ScoredConversation, ...] = ()
 
 
 @dataclass(frozen=True)
 class ProgressRecords:
     agent_id: str
     agent_name: str
-    topic: TopicOption
+    topic: TopicOption | None
     window: WindowRecords
+    metric_basis: MetricBasis = "pass-rate"
 
 
 class AgentProgressDataAccess(Protocol):
@@ -88,6 +98,7 @@ class AgentProgressDataAccess(Protocol):
 class CriterionResult:
     category: FindingCategory
     counts: ResultCounts
+    scores: tuple[float, ...] = ()
 
     @property
     def assessed(self) -> int:
@@ -96,6 +107,14 @@ class CriterionResult:
     @property
     def pass_rate(self) -> float | None:
         return self.counts.pass_rate
+
+    @property
+    def average_score(self) -> float | None:
+        return sum(self.scores) / (100 * len(self.scores)) if self.scores else None
+
+    @property
+    def value(self) -> float | None:
+        return self.average_score if self.scores else self.pass_rate
 
 
 @dataclass(frozen=True)
@@ -108,7 +127,7 @@ class ProgressPoint:
 
     @property
     def has_results(self) -> bool:
-        return self.overall.assessed > 0
+        return any(item.value is not None for item in self.criteria)
 
 
 @dataclass(frozen=True)
@@ -132,9 +151,15 @@ class CategoryComparison:
 
     @property
     def pass_rate_change_pp(self) -> float | None:
+        if self.first is not None and self.first.result.scores:
+            return None
+        return self.change_pp
+
+    @property
+    def change_pp(self) -> float | None:
         if self.first is None or self.last is None or self.first.date == self.last.date:
             return None
-        before, after = self.first.result.pass_rate, self.last.result.pass_rate
+        before, after = self.first.result.value, self.last.result.value
         return None if before is None or after is None else 100 * (after - before)
 
 
@@ -142,11 +167,12 @@ class CategoryComparison:
 class ProgressOutput:
     agent_id: str
     agent_name: str
-    topic: TopicOption
+    topic: TopicOption | None
     window: ProgressWindow
     comparisons: tuple[CategoryComparison, ...]
     period: ProgressPeriod = ProgressPeriod.DAY
-    date_basis: Literal["synthetic"] = "synthetic"
+    date_basis: Literal["synthetic", "conversation"] = "synthetic"
+    metric_basis: MetricBasis = "pass-rate"
 
 
 class AgentProgressInputBoundary(Protocol):
@@ -163,8 +189,15 @@ def _daily_window(dates: DateRange, records: WindowRecords) -> ProgressWindow:
         for row in records.trends:
             if row.period_start == item.bucket:
                 by_category[row.category] += row.counts
+        scored_calls = [
+            call for call in records.scored_conversations if call.day == item.bucket
+        ]
+        scores = {category: [] for category in FindingCategory}
+        for call in scored_calls:
+            for category, score in call.scores:
+                scores[category].append(score)
         criteria = tuple(
-            CriterionResult(category, by_category[category])
+            CriterionResult(category, by_category[category], tuple(scores[category]))
             for category in FindingCategory
         )
         calls = sum(
@@ -174,7 +207,7 @@ def _daily_window(dates: DateRange, records: WindowRecords) -> ProgressWindow:
             ProgressPoint(
                 item.first,
                 item.last,
-                calls,
+                calls + len(scored_calls),
                 criteria,
                 sum(by_category.values(), NO_RESULTS),
             )
@@ -210,7 +243,7 @@ class AgentProgressInteractor:
                 AssessedDay(point.start, result)
                 for point in window.points
                 for result in point.criteria
-                if result.category == category and result.assessed > 0
+                if result.category == category and result.value is not None
             ]
             comparisons.append(
                 CategoryComparison(
@@ -223,4 +256,8 @@ class AgentProgressInteractor:
             records.topic,
             window,
             tuple(comparisons),
+            date_basis="synthetic"
+            if selection.topic_id is not None
+            else "conversation",
+            metric_basis=records.metric_basis,
         )

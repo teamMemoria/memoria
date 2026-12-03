@@ -1,7 +1,6 @@
 import type { CriterionId } from './callReview'
 
-export type ProgressSelection = { from: string; to: string; topicId: number }
-export type ProgressTopic = { id: number; name: string; sourceDataset: string }
+export type ProgressSelection = { from: string; to: string }
 export type ProgressCounts = {
   meetsCriteria: number
   needsReview: number
@@ -14,6 +13,8 @@ export type ProgressCriterion = {
   assessed: number
   // A fraction; null means no assessed findings, never a zero rate.
   passRate: number | null
+  averageScore?: number
+  scoredCalls?: number
 }
 export type ProgressPoint = {
   start: string
@@ -33,9 +34,10 @@ export type ProgressEndpoint = { date: string; result: ProgressCriterion }
 export type ProgressResponse = {
   agentId: string
   agentName: string
-  topic: ProgressTopic
+  topic: null
   period: 'day'
-  dateBasis: 'synthetic'
+  dateBasis: 'conversation'
+  metricBasis: 'pass-rate' | 'score'
   window: ProgressWindow
   comparisons: {
     id: CriterionId
@@ -43,10 +45,10 @@ export type ProgressResponse = {
     first: ProgressEndpoint | null
     last: ProgressEndpoint | null
     passRateChangePp: number | null
+    scoreChangePp?: number
   }[]
 }
 export interface ProgressApi {
-  listTopics(userId: string): Promise<ProgressTopic[]>
   progress(
     userId: string,
     selection: ProgressSelection,
