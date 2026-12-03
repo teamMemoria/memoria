@@ -294,7 +294,12 @@ class DatabaseConversationProvider:
             )
         agent = agent_identity(membership)
         return [
-            conversation_summary(conversation, audits.get(conversation.id), agent)
+            conversation_summary(
+                conversation,
+                audits.get(conversation.id),
+                agent,
+                synthetic_started_at=conversation.synthetic_started_at,
+            )
             for conversation in conversations
         ]
 

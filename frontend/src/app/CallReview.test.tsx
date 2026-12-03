@@ -55,6 +55,29 @@ describe('Agent call review', () => {
     }
   })
 
+  it.each(['test', 'simulation'])('shows recorded, synthetic, and missing dates in %s', async (mode) => {
+    vi.stubEnv('MODE', mode)
+    const records: Conversation[] = [
+      { ...conversation, sourceId: '12', syntheticDate: '2026-11-30', simulationScore: 90 },
+      { ...conversation, id: 'C1043', sourceId: '13', date: null, syntheticDate: '2026-11-06', simulationScore: 72 },
+      { ...conversation, id: 'C1044', sourceId: '14', date: null, simulationScore: 60 },
+    ]
+    openApp({
+      path: '/agent/conversations',
+      conversationsApi: { listForAgent: async () => records },
+    })
+
+    const table = await screen.findByRole('table')
+    expect(within(table).getByRole('columnheader', { name: 'Date' })).toBeTruthy()
+    const synthetic = within(table).getByRole('cell', { name: /Nov 6, 2026/ })
+    expect(within(synthetic).getByText('Synthetic')).toBeTruthy()
+    expect(within(table).getByRole('cell', { name: 'Date not recorded' })).toBeTruthy()
+    expect(within(table).queryByText('Nov 30, 2026')).toBeNull()
+    expect(Array.from(table.querySelectorAll('time'), (time) => time.dateTime)).toEqual(
+      mode === 'simulation' ? ['2026-10-08', '2026-11-06'] : ['2026-11-06', '2026-10-08'],
+    )
+  })
+
   it('ranks only owned demo calls and keeps the score bar and dropdown in sync', async () => {
     vi.stubEnv('MODE', 'simulation')
     const records = [63, 91, 12].map((simulationScore, index) => ({
