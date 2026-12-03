@@ -1,9 +1,4 @@
-"""Membership and transaction adapter for the Agent daily progress persistence port.
-
-The required query reader is implemented by #222. It is injected explicitly:
-this adapter never falls back to the older queries lacking organization/topic
-scope. #223 assembles this adapter and the interactor at the composition root.
-"""
+"""Membership and transaction adapter for Agent and Manager progress snapshots."""
 
 from collections.abc import Sequence
 from datetime import date
@@ -11,20 +6,24 @@ from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.entities.identity import CurrentUser
-from backend.entities.progress import DateWindow, ProgressPeriod
+from backend.entities.identity import CurrentUser, Permission
+from backend.entities.progress import DateRange, DateWindow, ProgressPeriod
 from backend.entities.results import CATEGORY_FOR_CRITERION
 from backend.errors import RecordNotFoundError
 from backend.frameworks.data_access.database import (
     SessionFactory,
     agent_identity,
+    current_user_for,
     load_membership,
     unavailable_on_database_error,
 )
+from backend.frameworks.data_access.reviews import agent_identities
 from backend.frameworks.database.models import OrganizationMembership, UserRole
 from backend.frameworks.demo_scorecards import DemoScorecards
 from backend.use_cases.progress import (
+    AgentOption,
     FindingTrend,
+    MetricBasis,
     PeriodCallCount,
     ProgressInput,
     ProgressRecords,
@@ -35,11 +34,11 @@ from backend.use_cases.progress import (
 
 
 class ProgressQueryReader(Protocol):
-    """Scoped SQL operations needed from #222; return only neutral count records.
+    """Scoped SQL operations that return neutral count records.
 
     period_start is the UTC calendar bucket as a date, before clipping to the
-    selection. Counts include no other organizations, Agents or topics. The
-    query module can implement this protocol directly (functions as attributes).
+    selection. The organization is always required, with an optional agent
+    scope for managers.
     """
 
     async def get_agent_performance_trends(
@@ -47,7 +46,7 @@ class ProgressQueryReader(Protocol):
         session: AsyncSession,
         *,
         organization_id: int,
-        agent_id: int,
+        agent_id: int | None,
         window: DateWindow,
         period: ProgressPeriod,
         topic_id: int | None,
@@ -58,7 +57,7 @@ class ProgressQueryReader(Protocol):
         session: AsyncSession,
         *,
         organization_id: int,
-        agent_id: int,
+        agent_id: int | None,
         window: DateWindow,
         period: ProgressPeriod,
         topic_id: int | None,
@@ -88,6 +87,15 @@ async def _member(session: AsyncSession, user: CurrentUser) -> OrganizationMembe
     return membership
 
 
+async def _reviewer(session: AsyncSession, user: CurrentUser) -> OrganizationMembership:
+    membership = await load_membership(session, user.organization_id, user.user_id)
+    if membership is None or not current_user_for(membership).has(
+        Permission.FEEDBACK_REVIEW
+    ):
+        raise RecordNotFoundError("Reviewer membership not found")
+    return membership
+
+
 async def _snapshot(session: AsyncSession) -> None:
     # First connection acquisition, before membership or topic reads. All reads
     # in this session see the same snapshot, even if a scorer commits meanwhile.
@@ -113,16 +121,17 @@ class DatabaseAgentProgressDataAccess:
     async def _window(
         self,
         session: AsyncSession,
-        membership: OrganizationMembership,
+        organization_id: int,
+        agent_id: int | None,
         window: DateWindow,
-        selection: ProgressInput,
+        topic_id: int | None = None,
     ) -> WindowRecords:
         scope = {
-            "organization_id": membership.organization_id,
-            "agent_id": membership.agent_id,
+            "organization_id": organization_id,
+            "agent_id": agent_id,
             "window": window,
             "period": ProgressPeriod.DAY,
-            "topic_id": selection.topic_id,
+            "topic_id": topic_id,
         }
         trends = await self._queries.get_agent_performance_trends(session, **scope)
         calls = await self._queries.get_agent_conversation_counts(session, **scope)
@@ -195,7 +204,11 @@ class DatabaseAgentProgressDataAccess:
                 )
             else:
                 window = await self._window(
-                    session, membership, selection.dates.window(), selection
+                    session,
+                    membership.organization_id,
+                    membership.agent_id,
+                    selection.dates.window(),
+                    selection.topic_id,
                 )
             return ProgressRecords(identity.id, identity.name, topic, window, metric)
 
@@ -208,4 +221,58 @@ class DatabaseAgentProgressDataAccess:
                 await self._queries.list_organization_topics(
                     session, organization_id=membership.organization_id
                 )
+            )
+
+    @unavailable_on_database_error
+    async def read_team_progress(
+        self, user: CurrentUser, dates: DateRange, agent_id: str | None
+    ) -> tuple[WindowRecords, MetricBasis]:
+        async with self._sessions() as session:
+            await _snapshot(session)
+            organization_id = (await _reviewer(session, user)).organization_id
+            archive = self._archive
+            agents = (
+                await agent_identities(session, organization_id)
+                if agent_id is not None or archive is not None
+                else {}
+            )
+            agent_key = None
+            if agent_id is not None:
+                agent_key = next(
+                    (key for key, agent in agents.items() if agent.id == agent_id),
+                    None,
+                )
+                if agent_key is None or (
+                    archive is not None and not archive.counts[agents[agent_key].name]
+                ):
+                    raise RecordNotFoundError("Agent not found")
+
+            if archive is None:
+                records = await self._window(
+                    session, organization_id, agent_key, dates.window()
+                )
+                return records, "pass-rate"
+
+            calls = []
+            for key, agent in agents.items():
+                if agent_key is not None and key != agent_key:
+                    continue
+                records = await self._archived_window(
+                    session, organization_id, key, agent.name, archive
+                )
+                calls.extend(records.scored_conversations)
+            return WindowRecords(scored_conversations=tuple(calls)), "score"
+
+    @unavailable_on_database_error
+    async def list_agents(self, user: CurrentUser) -> tuple[AgentOption, ...]:
+        async with self._sessions() as session:
+            await _snapshot(session)
+            organization_id = (await _reviewer(session, user)).organization_id
+            agents = await agent_identities(session, organization_id)
+            return tuple(
+                AgentOption(agent.id, agent.name)
+                for agent in sorted(
+                    agents.values(), key=lambda agent: (agent.name.casefold(), agent.id)
+                )
+                if self._archive is None or self._archive.counts[agent.name]
             )

@@ -91,12 +91,25 @@ class TimelineComparison(ApiModel):
     )
 
 
-class ProgressTimeline(ApiModel):
-    agent_id: str
-    agent_name: str
-    topic: ProgressTopic | None
+class DailyTimeline(ApiModel):
     period: Literal["day"]
-    date_basis: Literal["synthetic", "conversation"]
     metric_basis: Literal["pass-rate", "score"]
     window: TimelineWindow
     comparisons: list[TimelineComparison]
+
+
+class ProgressTimeline(DailyTimeline):
+    agent_id: str
+    agent_name: str
+    topic: ProgressTopic | None
+    date_basis: Literal["synthetic", "conversation"]
+
+
+class ManagerProgressTimeline(DailyTimeline):
+    agent_id: str | None
+    date_basis: Literal["conversation"] = "conversation"
+
+
+class ProgressAgent(ApiModel):
+    id: str
+    name: str

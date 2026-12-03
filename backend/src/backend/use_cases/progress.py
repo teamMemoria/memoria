@@ -1,4 +1,4 @@
-"""An Agent's daily results and first-to-last change for their conversations.
+"""Daily results and first-to-last change for Agent and Manager views.
 
 The persistence port supplies a consistent, membership-scoped snapshot. Daily
 aggregation and endpoint selection belong here, independent of SQL and HTTP.
@@ -26,6 +26,12 @@ class TopicOption:
     id: int
     name: str
     source_dataset: str
+
+
+@dataclass(frozen=True)
+class AgentOption:
+    id: str
+    name: str
 
 
 @dataclass(frozen=True)
@@ -92,6 +98,14 @@ class AgentProgressDataAccess(Protocol):
         ...
 
     async def list_topics(self, user: CurrentUser) -> tuple[TopicOption, ...]: ...
+
+
+class ManagerProgressDataAccess(Protocol):
+    async def read_team_progress(
+        self, user: CurrentUser, dates: DateRange, agent_id: str | None
+    ) -> tuple[WindowRecords, MetricBasis]: ...
+
+    async def list_agents(self, user: CurrentUser) -> tuple[AgentOption, ...]: ...
 
 
 @dataclass(frozen=True)
@@ -175,11 +189,27 @@ class ProgressOutput:
     metric_basis: MetricBasis = "pass-rate"
 
 
+@dataclass(frozen=True)
+class ManagerProgressOutput:
+    agent_id: str | None
+    window: ProgressWindow
+    comparisons: tuple[CategoryComparison, ...]
+    metric_basis: MetricBasis
+
+
 class AgentProgressInputBoundary(Protocol):
     async def progress(
         self, user: CurrentUser, selection: ProgressInput
     ) -> ProgressOutput: ...
     async def topics(self, user: CurrentUser) -> tuple[TopicOption, ...]: ...
+
+
+class ManagerProgressInputBoundary(Protocol):
+    async def progress(
+        self, user: CurrentUser, dates: DateRange, agent_id: str | None
+    ) -> ManagerProgressOutput: ...
+
+    async def agents(self, user: CurrentUser) -> tuple[AgentOption, ...]: ...
 
 
 def _daily_window(dates: DateRange, records: WindowRecords) -> ProgressWindow:
@@ -217,6 +247,23 @@ def _daily_window(dates: DateRange, records: WindowRecords) -> ProgressWindow:
     )
 
 
+def _comparisons(window: ProgressWindow) -> tuple[CategoryComparison, ...]:
+    comparisons = []
+    for category in FindingCategory:
+        days = [
+            AssessedDay(point.start, result)
+            for point in window.points
+            for result in point.criteria
+            if result.category == category and result.value is not None
+        ]
+        comparisons.append(
+            CategoryComparison(
+                category, days[0] if days else None, days[-1] if days else None
+            )
+        )
+    return tuple(comparisons)
+
+
 class AgentProgressInteractor:
     def __init__(self, data_access: AgentProgressDataAccess):
         self._data_access = data_access
@@ -237,27 +284,39 @@ class AgentProgressInteractor:
         selection.validate()
         records = await self._data_access.read_progress(user, selection)
         window = _daily_window(selection.dates, records.window)
-        comparisons = []
-        for category in FindingCategory:
-            days = [
-                AssessedDay(point.start, result)
-                for point in window.points
-                for result in point.criteria
-                if result.category == category and result.value is not None
-            ]
-            comparisons.append(
-                CategoryComparison(
-                    category, days[0] if days else None, days[-1] if days else None
-                )
-            )
         return ProgressOutput(
             records.agent_id,
             records.agent_name,
             records.topic,
             window,
-            tuple(comparisons),
+            _comparisons(window),
             date_basis="synthetic"
             if selection.topic_id is not None
             else "conversation",
             metric_basis=records.metric_basis,
         )
+
+
+class ManagerProgressInteractor:
+    def __init__(self, data_access: ManagerProgressDataAccess):
+        self._data_access = data_access
+
+    @staticmethod
+    def _require_reviewer(user: CurrentUser) -> None:
+        if not user.has(Permission.FEEDBACK_REVIEW):
+            raise PermissionError("Only feedback reviewers can read team progress.")
+
+    async def agents(self, user: CurrentUser) -> tuple[AgentOption, ...]:
+        self._require_reviewer(user)
+        return await self._data_access.list_agents(user)
+
+    async def progress(
+        self, user: CurrentUser, dates: DateRange, agent_id: str | None
+    ) -> ManagerProgressOutput:
+        self._require_reviewer(user)
+        ProgressInput(dates).validate()
+        records, metric = await self._data_access.read_team_progress(
+            user, dates, agent_id
+        )
+        window = _daily_window(dates, records)
+        return ManagerProgressOutput(agent_id, window, _comparisons(window), metric)

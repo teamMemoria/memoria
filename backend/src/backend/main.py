@@ -43,6 +43,8 @@ from backend.use_cases.assessment_runs import AssessmentRunsInteractor
 from backend.use_cases.progress import (
     AgentProgressInputBoundary,
     AgentProgressInteractor,
+    ManagerProgressInputBoundary,
+    ManagerProgressInteractor,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,6 +64,7 @@ def create_app(
     analysis: AnalysisService | None = None,
     knowledge_import: KnowledgeImportService | None = None,
     agent_progress: AgentProgressInputBoundary | None = None,
+    manager_progress: ManagerProgressInputBoundary | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Call Assist", lifespan=lifespan)
     settings = settings or Settings()
@@ -83,13 +86,15 @@ def create_app(
         providers = create_database_providers(
             database.sessions, authored_policies=AuthoredPolicies.from_package()
         )
+        progress_data = DatabaseAgentProgressDataAccess(
+            database.sessions, agent_progress_queries, archive
+        )
         if agent_progress is None:
-            agent_progress = AgentProgressInteractor(
-                DatabaseAgentProgressDataAccess(
-                    database.sessions, agent_progress_queries, archive
-                )
-            )
+            agent_progress = AgentProgressInteractor(progress_data)
+        if manager_progress is None:
+            manager_progress = ManagerProgressInteractor(progress_data)
     app.state.agent_progress = agent_progress
+    app.state.manager_progress = manager_progress
     app.state.providers = (
         ArchivedReads(providers, archive).bind() if archive else providers
     )

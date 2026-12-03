@@ -31,10 +31,8 @@ export type ProgressWindow = {
   points: ProgressPoint[]
 }
 export type ProgressEndpoint = { date: string; result: ProgressCriterion }
-export type ProgressResponse = {
-  agentId: string
-  agentName: string
-  topic: null
+export type DailyProgressResponse = {
+  agentId: string | null
   period: 'day'
   dateBasis: 'conversation'
   metricBasis: 'pass-rate' | 'score'
@@ -48,6 +46,23 @@ export type ProgressResponse = {
     scoreChangePp?: number
   }[]
 }
+export type ProgressResponse = DailyProgressResponse & {
+  agentId: string
+  agentName: string
+  topic: null
+}
+
+export type ProgressAgent = { id: string; name: string }
+
+export interface ManagerProgressApi {
+  agents(userId: string): Promise<ProgressAgent[]>
+  progress(
+    userId: string,
+    selection: ProgressSelection,
+    agentId: string | null,
+  ): Promise<DailyProgressResponse>
+}
+
 export interface ProgressApi {
   progress(
     userId: string,

@@ -34,6 +34,7 @@ export function AppRoutes({
   onSwitchProfile,
   conversationsApi = null,
   progressApi = null,
+  managerProgressApi = null,
   callApi = null,
   knowledgeApi = null,
   teamReviewApi = null,
@@ -57,16 +58,19 @@ export function AppRoutes({
               viewer.role === role ? <Outlet /> : <RouteMessage title="Page unavailable for your role" home={home} />
             }>
               <Route index element={<Navigate to="conversations" replace />} />
-              {isAgent && (
-                <Route
-                  path="progress"
-                  element={
-                    <Suspense fallback={<p role="status">Loading progress…</p>}>
-                      <ProgressScreen key={viewer.id} viewer={viewer} api={progressApi} />
-                    </Suspense>
-                  }
-                />
-              )}
+              <Route
+                path="progress"
+                element={
+                  <Suspense fallback={<p role="status">Loading progress…</p>}>
+                    <ProgressScreen
+                      key={viewer.id}
+                      viewer={viewer}
+                      api={progressApi}
+                      managerApi={managerProgressApi}
+                    />
+                  </Suspense>
+                }
+              />
               <Route path="conversations">
                 <Route index element={isAgent ? (
                   <AgentConversations viewer={viewer} api={conversationsApi} simulation={simulation} />
