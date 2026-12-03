@@ -4,7 +4,7 @@
 
 Memoria helps support agents understand how they handled a completed customer conversation and where they can improve. It connects quality assessments to transcript evidence and company knowledge, giving agents and managers a concrete starting point for coaching.
 
-**[Open the hosted demo](https://memoria-ftl.netlify.app)**
+**[Open the hosted demo](https://memoria-two-eta.vercel.app/)**
 
 ## The problem
 
