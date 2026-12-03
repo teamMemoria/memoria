@@ -39,7 +39,6 @@ export function progressFixture(
 ): ProgressResponse {
   const from = selection.from ?? '2026-11-01',
     to = selection.to ?? '2026-11-28'
-  const topicId = selection.topicId ?? 7
   const points: ProgressPoint[] = []
   const dates: string[] = []
   for (
@@ -91,13 +90,10 @@ export function progressFixture(
   return {
     agentId: 'agent-alex-morgan',
     agentName: 'Alex Morgan',
-    topic: {
-      id: topicId,
-      name: topicId === 8 ? 'Account' : 'Billing',
-      sourceDataset: 'synthetic-progress',
-    },
+    topic: null,
     period: 'day',
-    dateBasis: 'synthetic',
+    dateBasis: 'conversation',
+    metricBasis: 'pass-rate',
     window: {
       from,
       to,

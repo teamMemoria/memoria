@@ -56,6 +56,12 @@ class ProgressTopic(ApiModel):
 class TimelineCriterion(CriterionProgress):
     assessed: int
     pass_rate: float | None
+    average_score: float | None = Field(
+        default=None, exclude_if=lambda score: score is None
+    )
+    scored_calls: int | None = Field(
+        default=None, exclude_if=lambda count: count is None
+    )
 
 
 class TimelinePoint(ProgressPoint):
@@ -80,13 +86,17 @@ class TimelineComparison(ApiModel):
     first: TimelineEndpoint | None
     last: TimelineEndpoint | None
     pass_rate_change_pp: float | None
+    score_change_pp: float | None = Field(
+        default=None, exclude_if=lambda change: change is None
+    )
 
 
 class ProgressTimeline(ApiModel):
     agent_id: str
     agent_name: str
-    topic: ProgressTopic
+    topic: ProgressTopic | None
     period: Literal["day"]
-    date_basis: Literal["synthetic"]
+    date_basis: Literal["synthetic", "conversation"]
+    metric_basis: Literal["pass-rate", "score"]
     window: TimelineWindow
     comparisons: list[TimelineComparison]

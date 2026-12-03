@@ -1,6 +1,8 @@
 """HTTP contract for the Agent's topic-scoped daily progress."""
 
-from datetime import UTC, datetime
+import json
+from collections import Counter
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -10,11 +12,16 @@ from sqlalchemy import select, update
 from backend.core.config import Settings
 from backend.data.seed_progress_demo import AGENT_ID, DATASET, seed_progress_demo
 from backend.frameworks.database.models import Conversation, Topic
-from backend.frameworks.fixtures.providers import create_fixture_providers
+from backend.frameworks.fixtures.data import NORTHWIND
+from backend.frameworks.fixtures.providers import (
+    create_fixture_providers,
+    load_fixture_data,
+)
 from backend.main import create_app
 from backend.use_cases.progress import AgentProgressInteractor
 from tests.conftest import TEST_DATABASE_URL
 from tests.database_seed import ALEX, MAYA, seed
+from tests.test_narration import write_archive
 
 TOPICS = "/api/agent/progress/topics"
 TIMELINE = "/api/agent/progress/timeline"
@@ -53,7 +60,6 @@ def test_new_routes_require_an_agent(client, path):
 @pytest.mark.parametrize(
     "params",
     [
-        {"from": "2026-11-04", "to": "2026-11-20"},
         {"from": "2026-11-04", "topicId": 1},
         {**QUERY, "topicId": 0},
         {**QUERY, "agentId": "someone-else"},
@@ -201,3 +207,99 @@ async def test_topic_timeline_uses_one_scoped_postgresql_snapshot(committed_sess
         empty = await timeline("2026-11-10", "2026-11-10", topics["Account"]["id"])
         assert empty["window"]["callCount"] == 0
         assert empty["window"]["points"][0]["criteria"][0]["passRate"] is None
+
+        response = await client.get(
+            TIMELINE, params={"from": QUERY["from"], "to": QUERY["to"]}
+        )
+        assert response.status_code == 200, response.text
+        all_calls = response.json()
+        assert all_calls["topic"] is None
+        assert all_calls["metricBasis"] == "pass-rate"
+        assert all_calls["dateBasis"] == "conversation"
+        assert all_calls["window"]["callCount"] == 13
+
+
+async def test_archived_progress_uses_visible_call_dates_and_scores(
+    committed_sessions, tmp_path
+):
+    async with committed_sessions() as session:
+        data = await seed(session)
+        for call, source, recorded, generated in (
+            (data.assessed, "0", None, 4),
+            (data.reviewed, "1", date(2026, 11, 4), 13),
+            (data.processing, "2", None, 6),
+            (data.undated, "99", None, 4),
+            (data.sam_call, "3", None, 4),
+        ):
+            await session.execute(
+                update(Conversation)
+                .where(Conversation.id == call.id)
+                .values(
+                    source_dataset="ABCD",
+                    original_id=source,
+                    conversation_date=recorded,
+                    synthetic_started_at=datetime(2026, 11, generated, tzinfo=UTC),
+                )
+            )
+        await session.commit()
+
+    call = next(c for c in load_fixture_data().calls[NORTHWIND] if c.id == "C1042")
+    archive = write_archive(tmp_path, call.model_copy(update={"date": None}))
+    cards = json.loads(archive.read_text())
+    for card, score in zip(cards[:4], [0, 80, 100, 99], strict=True):
+        criterion = next(c for c in card["criteria"] if c["id"] == "procedure")
+        criterion["scoring"] = {
+            "score": score,
+            "coverage": 100,
+            "earned": score,
+            "assessable": 100,
+            "possible": 100,
+            "checks": [],
+            "limitations": [],
+            "processing_error": None,
+            "interpretation_limits": [],
+        }
+    archive.write_text(json.dumps(cards))
+    app = create_app(
+        settings=Settings(
+            app_env="test",
+            database_url=TEST_DATABASE_URL,
+            public_demo=True,
+            demo_scorecard_file=archive,
+        )
+    )
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers=AGENT_HEADER,
+        ) as client,
+    ):
+        calls = await client.get("/api/agent/conversations")
+        assert calls.status_code == 200, calls.text
+        assert {row["sourceId"] for row in calls.json()} == {"0", "1", "2"}
+        listed_days = Counter(
+            row["date"] or row["syntheticDate"] for row in calls.json()
+        )
+        response = await client.get(
+            TIMELINE, params={"from": "2026-11-04", "to": "2026-11-06"}
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["metricBasis"] == "score"
+        assert result["window"]["callCount"] == 3
+        assert {
+            p["start"]: p["callCount"]
+            for p in result["window"]["points"]
+            if p["callCount"]
+        } == listed_days
+        first = result["window"]["points"][0]["criteria"][0]
+        assert first["passRate"] is None
+        assert first["scoredCalls"] == 2
+        assert first["averageScore"] == 0.4
+        procedure = result["comparisons"][0]
+        assert procedure["first"]["date"] == "2026-11-04"
+        assert procedure["last"]["date"] == "2026-11-06"
+        assert procedure["scoreChangePp"] == 60
+        assert procedure["passRateChangePp"] is None

@@ -1,16 +1,11 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { agent, chooseOption, deferred, manager, openApp, input } from './TestSetup'
+import { agent, deferred, manager, openApp, input } from './TestSetup'
 import type { ProgressApi, ProgressResponse } from '../types/progress'
 import { progressFixture } from '../test/progressFixture'
 
-const topics = [
-  { id: 7, name: 'Billing', sourceDataset: 'synthetic-progress' },
-  { id: 8, name: 'Account', sourceDataset: 'synthetic-progress' },
-]
 function progress(
   api: ProgressApi | null = {
-    listTopics: async () => topics,
     progress: async (_user, selection) => progressFixture(selection),
   },
 ) {
@@ -18,33 +13,23 @@ function progress(
   vi.setSystemTime(new Date('2026-11-29T01:00:00Z'))
   return openApp({ path: '/agent/progress', progressApi: api })
 }
-async function show() {
-  await waitFor(() => {
-    expect(screen.getByRole<HTMLButtonElement>('combobox', { name: 'Topic' }).disabled)
-      .toBe(false)
-  })
-  await chooseOption('Billing', 'Topic')
+function show() {
   fireEvent.click(screen.getByRole('button', { name: 'Show progress' }))
 }
-it('requires an explicit topic and shows four aligned daily category charts and first/last category table', async () => {
+it('loads the Agent’s complete date selection immediately across topics', async () => {
   const read = vi.fn<ProgressApi['progress']>(async (_user, s) =>
     progressFixture(s),
   )
-  progress({ listTopics: async () => topics, progress: read })
-  await screen.findByRole('heading', {
-    name: 'Choose a topic to view progress',
-  })
-  expect(read).not.toHaveBeenCalled()
-  expect(screen.queryByRole('option', { name: 'All topics' })).toBeNull()
-  expect(screen.queryByLabelText('Group by')).toBeNull()
-  await show()
+  progress({ progress: read })
   await screen.findByRole('heading', { name: 'Category comparison' })
+  expect(screen.queryByRole('combobox', { name: 'Topic' })).toBeNull()
+  expect(screen.queryByLabelText('Group by')).toBeNull()
   const row = within(
     screen.getByRole('table', { name: 'Category comparison' }),
   ).getByRole('row', { name: /Procedure/ })
   expect(row.textContent).toContain('+50.0 pp')
   expect(row.textContent).not.toMatch(/2026-11-|assessed/)
-  expect(within(row).getByTitle(/2026-11-01.*2 cannot assess/)).toBeTruthy()
+  expect(within(row).getByTitle(/2026-10-04.*2 cannot assess/)).toBeTruthy()
   expect(within(row).getByTitle(/2026-11-28/)).toBeTruthy()
   expect(screen.queryByText('View trend data')).toBeNull()
   expect(
@@ -52,21 +37,18 @@ it('requires an explicit topic and shows four aligned daily category charts and 
   ).toHaveLength(4)
   expect(screen.queryByText(/Synthetic dates/)).toBeNull()
   expect(read).toHaveBeenLastCalledWith(agent.id, {
-    from: '2026-11-01',
+    from: '2026-10-04',
     to: '2026-11-28',
-    topicId: 7,
   })
 })
-it('applies date/topic edits together and prevents invalid requests', async () => {
+it('applies date edits together and prevents invalid requests', async () => {
   const read = vi.fn<ProgressApi['progress']>(async (_user, s) =>
     progressFixture(s),
   )
-  progress({ listTopics: async () => topics, progress: read })
-  await show()
+  progress({ progress: read })
   await screen.findByRole('heading', { name: 'Category comparison' })
   input('Start date', '2026-11-10')
   input('End date', '2026-11-20')
-  await chooseOption('Account', 'Topic')
   expect(read).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: 'Show progress' }))
   await screen.findByRole('group', {
@@ -75,7 +57,6 @@ it('applies date/topic edits together and prevents invalid requests', async () =
   expect(read).toHaveBeenLastCalledWith(agent.id, {
     from: '2026-11-10',
     to: '2026-11-20',
-    topicId: 8,
   })
   input('End date', '2026-11-09')
   expect(screen.getByRole('alert').textContent).toContain('on or after')
@@ -85,18 +66,39 @@ it('applies date/topic edits together and prevents invalid requests', async () =
       .hasAttribute('disabled'),
   ).toBe(true)
 })
+it('shows the archived conversation scores without labelling them pass rates', async () => {
+  progress({ progress: async (_user, selection) => {
+    const data = progressFixture(selection)
+    data.metricBasis = 'score'
+    const procedure = data.comparisons[0]
+    for (const result of [procedure.first!.result, procedure.last!.result]) {
+      result.averageScore = result.passRate!
+      result.scoredCalls = 2
+      result.passRate = null
+    }
+    procedure.scoreChangePp = 50
+    procedure.passRateChangePp = null
+    return data
+  } })
+  await screen.findByRole('heading', { name: 'Daily scores' })
+  expect(screen.queryByRole('heading', { name: 'Daily pass rates' })).toBeNull()
+  const procedure = within(screen.getByRole('table', { name: 'Category comparison' }))
+    .getByRole('row', { name: /Procedure/ })
+  expect(procedure.textContent).toContain('+50.0 pp')
+  expect(within(procedure).getAllByTitle(/2 scored conversations/)).toHaveLength(2)
+})
 it('discards a late response when a newer selection is applied', async () => {
   const old = deferred<ProgressResponse>()
   const read = vi
     .fn<ProgressApi['progress']>()
     .mockReturnValueOnce(old.promise)
     .mockImplementation(async (_user, s) => progressFixture(s))
-  progress({ listTopics: async () => topics, progress: read })
-  await show()
+  progress({ progress: read })
+  await screen.findByLabelText('End date')
   input('End date', '2026-11-27')
   fireEvent.click(screen.getByRole('button', { name: 'Show progress' }))
   await screen.findByRole('group', {
-    name: 'Daily Procedure pass rates from 2026-11-01 to 2026-11-27',
+    name: 'Daily Procedure pass rates from 2026-10-04 to 2026-11-27',
   })
   const stale = progressFixture()
   stale.comparisons[0].title = 'Stale category'
@@ -108,24 +110,11 @@ it('retries failures without exposing private diagnostics', async () => {
     .fn<ProgressApi['progress']>()
     .mockRejectedValueOnce(new Error('SQL private diagnostics'))
     .mockImplementation(async (_user, s) => progressFixture(s))
-  progress({ listTopics: async () => topics, progress: read })
-  await show()
+  progress({ progress: read })
   await screen.findByRole('heading', { name: 'Unable to load progress' })
   expect(screen.queryByText('SQL private diagnostics')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await screen.findByRole('heading', { name: 'Category comparison' })
-})
-it('recovers topic loading and handles an empty topic catalogue', async () => {
-  const listTopics = vi
-    .fn<ProgressApi['listTopics']>()
-    .mockRejectedValueOnce(Error())
-    .mockResolvedValueOnce([])
-  const read = vi.fn()
-  progress({ listTopics, progress: read })
-  await screen.findByRole('heading', { name: 'Topics unavailable' })
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await screen.findByRole('heading', { name: 'No topics available' })
-  expect(read).not.toHaveBeenCalled()
 })
 it.each(['empty', 'cannot', 'one-day'] as const)(
   'handles %s without claiming zero improvement',
@@ -151,12 +140,15 @@ it.each(['empty', 'cannot', 'one-day'] as const)(
         r.passRateChangePp = null
       })
     }
-    progress({ listTopics: async () => topics, progress: async () => data })
+    progress({ progress: async (_user, selection) =>
+      selection.from === data.window.from && selection.to === data.window.to
+        ? data : progressFixture(selection),
+    })
     await screen.findByLabelText('Start date')
     input('Start date', '2026-11-10')
     input('End date', '2026-11-10')
-    await show()
-    await screen.findByRole('heading', { name: 'Category comparison' })
+    show()
+    await screen.findByRole('group', { name: 'Daily Procedure pass rates from 2026-11-10 to 2026-11-10' })
     const table = screen.getByRole('table', { name: 'Category comparison' })
     expect(table.textContent).toContain('Not enough data to show change')
     expect(table.textContent).not.toContain('0.0 pp')
@@ -176,20 +168,17 @@ it.each(['empty', 'cannot', 'one-day'] as const)(
       ).toBeTruthy()
   },
 )
-it.each(['agent', 'topic', 'dates'] as const)(
+it.each(['agent', 'dates'] as const)(
   'rejects data for mismatched %s',
   async (kind) => {
     progress({
-      listTopics: async () => topics,
       progress: async (_user, s) => {
         const d = progressFixture(s)
         if (kind === 'agent') d.agentId = 'other'
-        if (kind === 'topic') d.topic.id = 9
         if (kind === 'dates') d.window.to = '2026-12-01'
         return d
       },
     })
-    await show()
     await screen.findByRole('heading', { name: 'Unable to load progress' })
   },
 )
@@ -198,16 +187,14 @@ it('shows an unconfigured provider', async () => {
   await screen.findByRole('heading', { name: 'Progress unavailable' })
 })
 it('blocks Managers before protected reads', async () => {
-  const read = vi.fn(),
-    listTopics = vi.fn()
+  const read = vi.fn()
   openApp({
     as: manager,
     path: '/agent/progress',
-    progressApi: { progress: read, listTopics },
+    progressApi: { progress: read },
   })
   await screen.findByRole('heading', {
     name: 'Page unavailable for your role',
   })
   expect(read).not.toHaveBeenCalled()
-  expect(listTopics).not.toHaveBeenCalled()
 })

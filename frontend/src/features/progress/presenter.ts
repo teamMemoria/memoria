@@ -10,7 +10,7 @@ const iso = (value: number) => new Date(value).toISOString().slice(0, 10)
 
 export function defaultSelection(now: Date): ProgressSelection {
   const today = day(now.toISOString().slice(0, 10))
-  return { from: iso(today - 28 * DAY), to: iso(today - DAY), topicId: 0 }
+  return { from: iso(today - 56 * DAY), to: iso(today - DAY) }
 }
 export function validateSelection(value: ProgressSelection): string | null {
   if (
@@ -29,8 +29,6 @@ export function validateSelection(value: ProgressSelection): string | null {
     return 'Choose dates within the supported calendar range.'
   if ((day(value.to) - day(value.from)) / DAY >= 366)
     return 'Choose a date range of no more than 366 days.'
-  if (!Number.isInteger(value.topicId) || value.topicId <= 0)
-    return 'Choose a topic to view progress.'
   return null
 }
 export const rateLabel = (value: number | null) =>
@@ -39,8 +37,15 @@ export const sampleLabel = (value: ProgressCriterion) =>
   `${value.counts.meetsCriteria} pass · ${value.counts.needsReview} needs work · ${value.counts.cannotAssess} cannot assess (${value.assessed} assessed)`
 export function presentProgress(data: ProgressResponse) {
   const window = data.window
+  const scores = data.metricBasis === 'score'
+  const valueOf = (result: ProgressCriterion) => scores ? result.averageScore ?? null : result.passRate
+  const sampleOf = (result: ProgressCriterion) => {
+    if (!scores) return sampleLabel(result)
+    const n = result.scoredCalls ?? 0
+    return `${n} scored ${n === 1 ? 'conversation' : 'conversations'}`
+  }
   const rows = data.comparisons.map((row) => {
-    const change = row.passRateChangePp
+    const change = scores ? row.scoreChangePp ?? null : row.passRateChangePp
     const magnitude =
       change !== null && change !== 0 && Math.abs(change) < 0.1
         ? '<0.1'
@@ -52,8 +57,8 @@ export function presentProgress(data: ProgressResponse) {
         (endpoint) =>
           endpoint && {
             date: endpoint.date,
-            rate: rateLabel(endpoint.result.passRate),
-            sample: sampleLabel(endpoint.result),
+            rate: rateLabel(valueOf(endpoint.result)),
+            sample: sampleOf(endpoint.result),
           },
       ),
       change:
@@ -71,8 +76,9 @@ export function presentProgress(data: ProgressResponse) {
     }
   })
   return {
-    key: `${data.topic.id}:${window.from}:${window.to}`,
-    topic: data.topic.name,
+    key: `${data.agentId}:${window.from}:${window.to}`,
+    metric: scores ? 'score' : 'pass rate',
+    callCount: window.callCount,
     from: window.from,
     to: window.to,
     empty: window.callCount === 0,
@@ -85,10 +91,9 @@ export function presentProgress(data: ProgressResponse) {
       criteria: point.criteria.map((result) => ({
         id: result.id,
         title: result.title,
-        value: result.passRate,
-        rate: rateLabel(result.passRate),
-        assessed: result.assessed,
-        sample: sampleLabel(result),
+        value: valueOf(result),
+        rate: rateLabel(valueOf(result)),
+        sample: sampleOf(result),
       })),
     })),
   }

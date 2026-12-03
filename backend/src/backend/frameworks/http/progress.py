@@ -52,7 +52,7 @@ class TimelineQuery(BaseModel):
 
     start: date = Field(alias="from")
     end: date = Field(alias="to")
-    topic_id: PositiveInt = Field(alias="topicId")
+    topic_id: PositiveInt | None = Field(default=None, alias="topicId")
 
 
 def get_agent_progress(request: Request) -> AgentProgressInputBoundary:
@@ -88,7 +88,7 @@ async def own_progress_topics(
 async def own_progress_timeline(
     user: AgentDep, progress: TimelineDep, query: Annotated[TimelineQuery, Query()]
 ) -> ProgressTimeline:
-    """Return daily findings and comparisons for one topic and inclusive date range."""
+    """Return daily results and comparisons for the Agent's inclusive date range."""
     try:
         selection = ProgressInput(DateRange(query.start, query.end), query.topic_id)
         output = await progress.progress(user, selection)

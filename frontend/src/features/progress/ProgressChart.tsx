@@ -129,8 +129,8 @@ export function ProgressChart({ view }: { view: ProgressView }) {
     <section className="progress-trends" aria-labelledby={id}>
       <div className="progress-trends-header">
         <div>
-          <h2 id={id}>Daily pass rates</h2>
-          <p className="progress-topic">{view.topic}</p>
+          <h2 id={id}>Daily {view.metric}s</h2>
+          <p className="progress-call-count">{conversationCount(view.callCount)}</p>
         </div>
         <MemoriaSelectField
           id={`${id}-day`}
@@ -155,7 +155,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
             <strong>{formatDate(inspection.day.date)}</strong>
             {inspection.day.criteria.map((result) => (
               <span key={result.id}>
-                {result.title} · {result.rate} · {result.assessed} assessed
+                {result.title} · {result.rate} · {result.sample}
               </span>
             ))}
           </div>
@@ -182,7 +182,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
               key={category.id}
               className={`progress-series--${category.id}`}
               role="group"
-              aria-label={`Daily ${category.title} pass rates from ${view.from} to ${view.to}`}
+              aria-label={`Daily ${category.title} ${view.metric}s from ${view.from} to ${view.to}`}
               aria-describedby={
                 hasResults ? undefined : `${id}-${category.id}-empty`
               }
@@ -265,8 +265,8 @@ export function ProgressChart({ view }: { view: ProgressView }) {
                   aria-hidden="true"
                 >
                   <strong>{formatDate(inspected.date)}</strong>
-                  <span>{inspectedResult.rate} pass rate</span>
-                  <span>{inspectedResult.assessed} assessed</span>
+                  <span>{inspectedResult.rate} {view.metric}</span>
+                  <span>{inspectedResult.sample}</span>
                 </div>
               )}
             </figure>

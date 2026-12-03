@@ -23,7 +23,7 @@
 
 .progress-filters {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 10px 12px;
   align-items: end;
 }
@@ -40,11 +40,6 @@
 .progress-screen .control-input,
 .progress-screen .memoria-select-trigger {
   min-width: 0;
-}
-
-.progress-filters .memoria-select-trigger {
-  min-height: var(--control-height);
-  font-size: 20px;
 }
 
 .progress-screen input[type='date'] {
@@ -76,7 +71,7 @@
   margin-bottom: 8px;
 }
 
-.progress-topic {
+.progress-call-count {
   color: var(--color-text);
   font-size: 16px;
   font-weight: 700;
@@ -280,7 +275,7 @@
     height: clamp(103px, 14.5vh, 146px);
   }
 
-  .progress-topic {
+  .progress-call-count {
     font-size: 12px;
   }
 
@@ -309,7 +304,6 @@
   .progress-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .progress-filters .field:first-child,
   .progress-filters .button {
     grid-column: 1 / -1;
   }

@@ -134,7 +134,8 @@ Requires `conversations:read-own`. Returns only the requester's conversations in
 organization, newest first. `automatedResult` and `reviewStatus` are independent fields:
 a processing call has `automatedResult: "processing"` and `reviewStatus: null`.
 `date` holds the recorded call date when available. `syntheticDate` is an optional UTC
-calendar date from the generated timeline. My Conversations labels this fallback as synthetic.
+calendar date from the generated timeline. My Conversations shows `date` when present and
+otherwise displays `syntheticDate`.
 
 | Status | Body | When |
 |---|---|---|
@@ -349,24 +350,31 @@ at the current data size; paging and filtering in SQL is the next step when it i
 
 Counts come from `get_agent_category_trends` in `backend/src/backend/frameworks/data_access/performance_trends.py`.
 
-### My Progress by topic
+### My Progress
 
 Both routes use the Agent's stored organization and membership.
 
 | Method and path | Response |
 |---|---|
-| `GET /api/agent/progress/topics` | `{id, name, sourceDataset}[]` for topics linked to conversations in the Agent's organization |
-| `GET /api/agent/progress/timeline?from=2026-11-04&to=2026-12-01&topicId=7` | Daily counts and per-category comparisons for that topic |
+| `GET /api/agent/progress/timeline?from=2026-11-04&to=2026-12-01` | Daily counts and per-category comparisons for all of the Agent's conversations |
+| `GET /api/agent/progress/topics` | Topic options for clients using the legacy `topicId` timeline parameter |
 
-The timeline requires both inclusive calendar dates and a positive `topicId`. It accepts up to
-366 days. Report days are UTC dates derived from the synthetic conversation timestamps.
+The timeline requires both inclusive calendar dates and accepts up to 366 days. The daily
+buckets use the calendar dates shown in My Conversations. The optional legacy `topicId`
+filter uses the generated timeline and retains its topic-scoped finding counts.
 
-The response includes `agentId`, `agentName`, `topic`, `period: "day"`, `dateBasis: "synthetic"`,
-`window`, and `comparisons`. The window contains `from`, `to`, `callCount`, and one point per
+The response includes `agentId`, `agentName`, `topic` (null for all conversations), `period: "day"`,
+`dateBasis: "conversation"` for date-only requests, `metricBasis`, `window`, and `comparisons`.
+The window contains `from`, `to`, `callCount`, and one point per
 calendar day. Each point includes `start`, `end`, `callCount`, `hasResults`, `overall`, and
 the four `criteria`. Each criterion returns `id`, `title`, `counts`, `assessed`, and `passRate`.
 `passRate` is a fraction in [0, 1] and is null when there are no assessed findings. Dated calls
 awaiting findings count toward call totals. The findings retain separate cannot-assess counts.
+
+In the hosted scorecard demo, the date-only timeline uses the same authorized archived calls
+as My Conversations. `metricBasis` is `"score"`. Each scored criterion includes `averageScore`
+(mean of the available stored scores, as a fraction in [0, 1]) and `scoredCalls`. Comparisons
+use `scoreChangePp` for score changes. Other workspaces use `metricBasis: "pass-rate"`.
 
 Each comparison includes `id`, `title`, `first`, `last`, and `passRateChangePp`. Each endpoint
 contains the actual assessed `date` and its criterion `result`. Endpoints are null when a

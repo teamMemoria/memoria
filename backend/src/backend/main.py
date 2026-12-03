@@ -86,7 +86,7 @@ def create_app(
         if agent_progress is None:
             agent_progress = AgentProgressInteractor(
                 DatabaseAgentProgressDataAccess(
-                    database.sessions, agent_progress_queries
+                    database.sessions, agent_progress_queries, archive
                 )
             )
     app.state.agent_progress = agent_progress

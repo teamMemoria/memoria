@@ -143,14 +143,12 @@ it.each([409, 503, 404, 500])('fails closed for narration status %s', async (sta
   await expect(createHttpApis().callApi.getNarration!('viewer', '1', turn, 'am_michael', new AbortController().signal)).rejects.toThrow()
 })
 
-it('requests the daily timeline for one topic and range without an Agent selector', async () => {
+it('requests the daily timeline for the signed-in Agent and date range', async () => {
   const fetch = mockFetch(() => Response.json([]))
   const api = createHttpApis().progressApi
-  await api.listTopics('agent')
-  await api.progress('agent', {from:'2026-11-01',to:'2026-11-28',topicId:17})
+  await api.progress('agent', { from: '2026-11-01', to: '2026-11-28' })
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-    '/api/agent/progress/topics',
-    '/api/agent/progress/timeline?from=2026-11-01&to=2026-11-28&topicId=17',
+    '/api/agent/progress/timeline?from=2026-11-01&to=2026-11-28',
   ])
   expect(fetch.mock.calls.every(([, init]) => init?.credentials === 'include' && (init.headers as Record<string, string>)['X-Dev-User'] === 'agent')).toBe(true)
 })

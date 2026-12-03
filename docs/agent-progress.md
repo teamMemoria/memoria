@@ -2,14 +2,14 @@
 
 ## User behavior
 
-Choose one inclusive Start date and End date and one required Topic, then **Show progress**.
-The initial range is the previous 28 complete UTC days. Select a topic explicitly; there is
-no All topics option, grouping control or separate trend-data table. Reporting is daily.
+My Progress opens on the previous 56 complete UTC days and includes the Agent's own calls
+across topics. Adjust the inclusive Start date and End date, then select **Show progress**.
+The chart uses the calendar dates displayed in My Conversations.
 
 Four compact, vertically aligned charts show Procedure, Answer support, Completeness and
 Communication style separately so equal rates cannot hide one another. All charts use the same
 dates and fixed 0–100% scale. A category without assessed findings says **No assessable results**. Each point
-combines findings from all this Agent's conversations for that topic on that UTC conversation
+combines findings from all this Agent's conversations on that UTC conversation
 date. Rates are `passes / (passes + needs_work)`: add counts before dividing, never average
 conversation percentages. Cannot-assess findings stay separate. Missing rates appear as gaps;
 a true zero remains zero. Focus/select/tap a point to inspect all categories for its day. The native Inspect day
@@ -29,10 +29,12 @@ One assessed conversation/day still shows rates as points, without lines suggest
 Several conversations on one day also cannot establish change. Cannot-assess-only categories
 have no endpoint rate. Empty selections, pending assessments and failed reads are explicit.
 
-Dates remain labelled synthetic: the 200 conversation JSON files pinned by Memoria have no
-call calendar timestamps. Standard setup generates January/February dates; the dedicated
-Progress fixtures use November/December. Undated calls are excluded. These timelines demonstrate
-the feature, not real longitudinal improvement.
+For the hosted scorecard demo, the charts use the archived assessments on the same calls
+shown in My Conversations. Each day's value is the average of that day's recorded scores in
+the category. Comparison endpoints and score changes come from those daily averages.
+
+The dated-call list uses the source date where available and the generated UTC calendar date
+as its fallback. Calls with neither date remain outside the timeline.
 
 ## Ownership and architecture
 
@@ -48,18 +50,17 @@ all #168 changes (including responsive date fields) when removing it.
 
 Following the course's SOLID/Clean Architecture direction, core policy imports no React,
 FastAPI, Pydantic, SQLAlchemy or ORM types. Reuse DateRange, ResultCounts and criterion mapping.
-No Manager UI, scoring, schema migration or deployment work is included. Existing Agent/Manager
-progress API contracts remain intact.
+The existing Agent and Manager progress endpoints retain their contracts.
 
 ## Core and query handoff
 
-`ProgressInput(dates: DateRange, topic_id: int)` requires a positive topic and at most 366
-inclusive days, including single-day ranges. UI dates convert to half-open UTC windows.
+`ProgressInput` requires a `DateRange` of up to 366 inclusive days. A supplied legacy `topic_id`
+must be positive. UI dates convert to half-open UTC windows.
 9999-12-31 is unsupported because its exclusive next-day boundary overflows.
 `AgentProgressInputBoundary.progress(CurrentUser, ProgressInput)` returns `ProgressOutput`;
 `topics(CurrentUser)` returns organization-scoped TopicOptions. Agent permission precedes reads.
 `AgentProgressDataAccess.read_progress` returns ProgressRecords (resolved Agent identity,
-required topic, WindowRecords of trends and conversation counts).
+optional topic, and window records holding finding counts or recorded scorecards).
 
 `frameworks/data_access/agent_progress.py` resolves stored membership and selected topic in one
 read-only REPEATABLE READ snapshot. The injected ProgressQueryReader needs these #222 methods:
@@ -79,15 +80,15 @@ to older unscoped queries is permitted.
 ### PostgreSQL query implementation (#222)
 
 Inject `backend.frameworks.data_access.agent_progress_queries` as the `ProgressQueryReader`.
-Its finding and call queries use the same organization, Agent, topic, and half-open
-`synthetic_started_at` predicates. PostgreSQL converts the timestamp to UTC before truncating
-to the requested period and casting the bucket to a date. The timeline requests daily buckets.
+Its finding and call queries use the same organization, Agent, and half-open date predicates.
+Date-only requests prefer the source date and fall back to the generated UTC day. The legacy
+topic filter uses `synthetic_started_at`. The timeline requests daily buckets.
 
 - The finding query joins calls to their audits and findings through the organization-aware
   foreign keys. It groups by bucket and category and counts pass, needs-work, and cannot-assess
   findings separately. Several calls on the same day contribute to the same category counts.
 - The call query groups the scoped conversation rows directly. A dated call awaiting findings
-  still counts once. Calls missing `synthetic_started_at` fall outside the time predicates.
+  still counts once. Calls without a date fall outside the time predicates.
 - The topic query lists topics linked to at least one conversation in the resolved organization,
   ordered by name, dataset, and ID. Topics with the same name in different datasets keep their own
   IDs. A selection without matching calls in the date range returns empty finding and call lists.
@@ -104,34 +105,34 @@ with and without results, tenant and Agent isolation, and injection into the rea
 
 ## HTTP handoff (#223)
 
-- `GET /api/agent/progress/topics` returns `{id, name, sourceDataset}[]`.
-- `GET /api/agent/progress/timeline?from=2026-11-01&to=2026-11-28&topicId=7`.
+- `GET /api/agent/progress/timeline?from=2026-11-01&to=2026-11-28` returns all of the Agent's dated calls in the range.
+- Clients using the optional legacy `topicId` filter can still call `GET /api/agent/progress/topics`.
 
-All three timeline query parameters are required. There is no Agent selector. Keep existing
-Agent/Manager endpoints and their schemas unchanged. The new contract is defined in
+Both dates are required. The Agent comes from the stored membership. The contract is defined in
 `frontend/src/types/progress.ts`:
 
-- agentId, agentName, required topic, period="day", dateBasis="synthetic".
+- agentId, agentName, topic (null for date-only requests), period="day", dateBasis, and metricBasis.
 - window: from, to, total callCount, chronological points including empty days.
 - Point: start/end (same date), callCount, hasResults, overall counts, four criteria.
 - Criterion: existing id/title, counts `{meetsCriteria, needsReview, cannotAssess}`, assessed,
   nullable passRate fraction in [0,1].
 - Four comparisons: id/title, nullable first/last, nullable passRateChangePp.
+- Hosted scorecard timelines include `averageScore` and `scoredCalls` for scored criteria, and
+  use `scoreChangePp` for the change between two days with scores.
 - Endpoint: `{date, result: Criterion}`. One assessed day has equal first/last and null change;
   no assessed days has null endpoints. Zero is a valid assessed rate.
 
 HTTP translates input/output/errors; core owns aggregation and endpoint policies. Errors:
 401 missing identity, 403 wrong role, 404 inaccessible topic/membership, 422 invalid/missing
 input, 503 unavailable persistence. Empty selections return 200. Frontend verifies Agent,
-dates, topic and fixed daily period, applies filters together and discards stale responses.
+dates and fixed daily period, applies date edits together and discards stale responses.
 
 ## Demo and verification
 
 Run `uv run seed-progress-demo` from backend in development/test mode. The seed is idempotent
-and preserves existing calls/reviews. Select **Progress Agent (synthetic)**, **Billing**,
-November 4–20, 2026: Procedure goes from 0% to 100% (+100 pp). November 3 alone shows one
-conversation with no change. December 1 alone is cannot-assess-only. Select **Account** on
-November 10 for an empty date range. **Other Progress Agent (synthetic)** owns a separate single call.
+and preserves existing calls/reviews. Sign in as **Progress Agent (synthetic)** and choose
+November 4–20, 2026 to see calls across Billing and Account. December 1 alone is cannot-assess-only.
+**Other Progress Agent (synthetic)** owns a separate single call.
 
 Backend, with disposable PostgreSQL in TEST_DATABASE_URL:
 

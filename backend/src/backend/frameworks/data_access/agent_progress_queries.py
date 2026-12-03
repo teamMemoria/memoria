@@ -1,4 +1,6 @@
-"""PostgreSQL reader for the topic-scoped Agent progress snapshot."""
+"""PostgreSQL reader for the Agent progress snapshot."""
+
+from datetime import UTC, date
 
 from sqlalchemy import Date, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,27 +16,40 @@ def _scoped_conversations(
     agent_id: int,
     window: DateWindow,
     period: ProgressPeriod,
-    topic_id: int,
+    topic_id: int | None,
 ):
-    if type(topic_id) is not int or topic_id <= 0:
+    if topic_id is not None and (type(topic_id) is not int or topic_id <= 0):
         raise ValueError("Agent progress requires a positive topic ID")
     if window.start.utcoffset() is None or window.end.utcoffset() is None:
         raise ValueError("Agent progress requires a timezone-aware window")
 
     # Convert to a UTC wall-clock timestamp before truncation and casting to date.
     utc_time = func.timezone("UTC", Conversation.synthetic_started_at)
-    bucket = cast(func.date_trunc(period.value, utc_time), Date).label("period_start")
+    clock = (
+        utc_time
+        if topic_id is not None
+        else func.coalesce(Conversation.conversation_date, cast(utc_time, Date))
+    )
+    bucket = cast(func.date_trunc(period.value, clock), Date).label("period_start")
     statement = (
         select(bucket)
         .select_from(Conversation)
         .where(
             Conversation.organization_id == organization_id,
             Conversation.agent_id == agent_id,
+        )
+    )
+    if topic_id is None:
+        statement = statement.where(
+            clock >= window.start.astimezone(UTC).date(),
+            clock < window.end.astimezone(UTC).date(),
+        )
+    else:
+        statement = statement.where(
             Conversation.topic_id == topic_id,
             Conversation.synthetic_started_at >= window.start,
             Conversation.synthetic_started_at < window.end,
         )
-    )
     return statement, bucket
 
 
@@ -45,9 +60,9 @@ async def get_agent_performance_trends(
     agent_id: int,
     window: DateWindow,
     period: ProgressPeriod,
-    topic_id: int,
+    topic_id: int | None = None,
 ) -> list[FindingTrend]:
-    """Count persisted findings by UTC period and category for one topic."""
+    """Count persisted findings by UTC period and category."""
     base, bucket = _scoped_conversations(
         organization_id, agent_id, window, period, topic_id
     )
@@ -72,7 +87,7 @@ async def get_agent_conversation_counts(
     agent_id: int,
     window: DateWindow,
     period: ProgressPeriod,
-    topic_id: int,
+    topic_id: int | None = None,
 ) -> list[PeriodCallCount]:
     """Count dated calls once per UTC period, including calls awaiting findings."""
     base, bucket = _scoped_conversations(
@@ -81,6 +96,27 @@ async def get_agent_conversation_counts(
     statement = base.add_columns(func.count()).group_by(bucket).order_by(bucket)
     rows = await session.execute(statement)
     return [PeriodCallCount(day, count) for day, count in rows]
+
+
+async def get_agent_archived_call_dates(
+    session: AsyncSession,
+    *,
+    organization_id: int,
+    agent_id: int,
+    source_ids: tuple[str, ...],
+) -> list[tuple[str, date | None, date | None]]:
+    synthetic_day = cast(func.timezone("UTC", Conversation.synthetic_started_at), Date)
+    rows = await session.execute(
+        select(
+            Conversation.original_id, Conversation.conversation_date, synthetic_day
+        ).where(
+            Conversation.organization_id == organization_id,
+            Conversation.agent_id == agent_id,
+            Conversation.source_dataset == "ABCD",
+            Conversation.original_id.in_(source_ids),
+        )
+    )
+    return [(source_id, recorded, generated) for source_id, recorded, generated in rows]
 
 
 async def list_organization_topics(
