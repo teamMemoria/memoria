@@ -71,6 +71,12 @@ test('shows four aligned daily category charts, accessible point details and fir
   await expect(
     page.getByRole('group', { name: /Daily .* pass rates/ }),
   ).toHaveCount(4)
+  const procedure = page.getByRole('group', { name: /Daily Procedure pass rates/ })
+  await expect(procedure.locator('.recharts-line-curve')).toHaveAttribute(
+    'd',
+    /^M[^ML]+L[^ML]+$/,
+  )
+  await expect(procedure.getByRole('button')).toHaveCount(2)
   const completeness = page.getByRole('group', { name: /Daily Completeness pass rates/ })
   await expect(completeness.getByRole('button', { name: /2026-11-28: Completeness, 0.0%/ })).toBeVisible()
   await expect(completeness.getByRole('button', { name: /2026-11-02/ })).toHaveCount(0)

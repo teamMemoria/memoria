@@ -66,6 +66,7 @@ export function EntryScreen({
               {roles.map((item) => (
                 <label key={item.value} className="entry-choice">
                   <input
+                    className="sr-only"
                     aria-label={item.label}
                     type="radio"
                     name={roleName}
