@@ -258,7 +258,14 @@ test('inspects coincident categories by pointer/touch and any day in a 366-day r
     const point = chart.getByRole('button', { name: `2024-01-01: ${name}`, exact: false })
     const hitArea = point.locator('rect')
     if (testInfo.project.name.includes('mobile')) await hitArea.tap()
-    else await hitArea.click()
+    else {
+      // Hover must keep the same hit target available for the ensuing click.
+      const target = await hitArea.elementHandle()
+      await hitArea.hover()
+      await expect(page.locator('.progress-point-tooltip')).toBeVisible()
+      expect(await target.evaluate((element) => element.isConnected)).toBe(true)
+      await hitArea.click()
+    }
     await expect(point).toHaveAttribute('aria-pressed', 'true')
     await expect(detail).toContainText(`${name}: 100.0%`)
   }

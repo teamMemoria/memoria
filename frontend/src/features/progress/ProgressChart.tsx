@@ -95,15 +95,6 @@ function ProgressDot({
 export function ProgressChart({ view }: { view: ProgressView }) {
   const id = useId()
   const wide = useSyncExternalStore(subscribeToProgressWidth, isWideProgress)
-  const axisStyle = {
-    tick: {
-      fontSize: wide ? 16 : 13,
-      fontWeight: 500,
-      fill: 'var(--color-text)',
-    },
-    tickLine: false,
-    interval: 0,
-  }
   const [selected, setSelected] = useState<Inspection | null>(null)
   const [hovered, setHovered] = useState<Inspection | null>(null)
   const inspection = hovered ?? selected
@@ -111,8 +102,46 @@ export function ProgressChart({ view }: { view: ProgressView }) {
   const inspectedResult = inspected?.criteria.find(
     (result) => result.id === inspection?.category,
   )
-  const last = view.days.length - 1
-  const ticks = [...new Set([0, Math.floor(last / 2), last])]
+  // Rebuilding the axis settings on hover can replace the point during a click.
+  const axes = useMemo(() => {
+    const last = view.days.length - 1
+    const ticks = [...new Set([0, Math.floor(last / 2), last])]
+    const axisStyle = {
+      tick: {
+        fontSize: wide ? 16 : 13,
+        fontWeight: 500,
+        fill: 'var(--color-text)',
+      },
+      tickLine: false,
+      interval: 0,
+    }
+    return (
+      <>
+        <XAxis
+          dataKey="day.index"
+          type="number"
+          domain={[-0.5, last + 0.5]}
+          ticks={ticks}
+          {...axisStyle}
+          padding={{ left: 13, right: 13 }}
+          tickFormatter={(index: number) =>
+            formatDate(view.days[index].date)
+          }
+          axisLine={false}
+          tickMargin={6}
+          height={wide ? 30 : 24}
+        />
+        <YAxis
+          domain={[0, 1]}
+          ticks={[0, 0.25, 0.5, 0.75, 1]}
+          {...axisStyle}
+          tickFormatter={(value: number) => `${value * 100}%`}
+          axisLine={false}
+          width={wide ? 56 : 46}
+        />
+      </>
+    )
+  }, [view.days, wide])
   const series = useMemo(
     () =>
       view.rows.map((category) => ({
@@ -206,28 +235,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
                         shapeRendering="crispEdges"
                         stroke="var(--color-table-border)"
                       />
-                      <XAxis
-                        dataKey="day.index"
-                        type="number"
-                        domain={[-0.5, last + 0.5]}
-                        ticks={ticks}
-                        {...axisStyle}
-                        padding={{ left: 13, right: 13 }}
-                        tickFormatter={(index: number) =>
-                          formatDate(view.days[index].date)
-                        }
-                        axisLine={false}
-                        tickMargin={6}
-                        height={wide ? 30 : 24}
-                      />
-                      <YAxis
-                        domain={[0, 1]}
-                        ticks={[0, 0.25, 0.5, 0.75, 1]}
-                        {...axisStyle}
-                        tickFormatter={(value: number) => `${value * 100}%`}
-                        axisLine={false}
-                        width={wide ? 56 : 46}
-                      />
+                      {axes}
                       {inspected && (
                         <ReferenceLine
                           className="progress-selected-day"
