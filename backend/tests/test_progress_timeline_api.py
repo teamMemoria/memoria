@@ -88,6 +88,11 @@ async def test_topic_timeline_uses_one_scoped_postgresql_snapshot(committed_sess
                 Topic.name == "Billing", Topic.source_dataset == DATASET
             )
         )
+        unlinked_topic_id = await session.scalar(
+            select(Topic.id).where(
+                Topic.name == "No conversations", Topic.source_dataset == DATASET
+            )
+        )
         await session.execute(
             update(Conversation)
             .where(
@@ -121,7 +126,7 @@ async def test_topic_timeline_uses_one_scoped_postgresql_snapshot(committed_sess
         response = await client.get(TOPICS)
         assert response.status_code == 200, response.text
         topics = {topic["name"]: topic for topic in response.json()}
-        assert set(topics) == {"Billing", "Account", "No conversations"}
+        assert set(topics) == {"Billing", "Account"}
         assert topics["Billing"] == {
             "id": billing_id,
             "name": "Billing",
@@ -135,10 +140,11 @@ async def test_topic_timeline_uses_one_scoped_postgresql_snapshot(committed_sess
             assert response.status_code == 200, response.text
             return response.json()
 
-        response = await client.get(
-            TIMELINE, params={**QUERY, "topicId": other_org.assessed.topic_id}
-        )
-        assert response.status_code == 404, response.text
+        for inaccessible_topic_id in (other_org.assessed.topic_id, unlinked_topic_id):
+            response = await client.get(
+                TIMELINE, params={**QUERY, "topicId": inaccessible_topic_id}
+            )
+            assert response.status_code == 404, response.text
 
         result = await timeline("2026-11-04", "2026-11-20")
         assert result["agentId"] == AGENT_ID
@@ -192,8 +198,6 @@ async def test_topic_timeline_uses_one_scoped_postgresql_snapshot(committed_sess
             item["first"] is item["last"] is None for item in cannot["comparisons"]
         )
 
-        empty = await timeline(
-            "2026-11-04", "2026-11-04", topics["No conversations"]["id"]
-        )
+        empty = await timeline("2026-11-10", "2026-11-10", topics["Account"]["id"])
         assert empty["window"]["callCount"] == 0
         assert empty["window"]["points"][0]["criteria"][0]["passRate"] is None

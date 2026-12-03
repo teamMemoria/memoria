@@ -183,14 +183,11 @@ async def test_topic_and_organization_scope_for_both_reads(session, progress_dat
         assert await queries.get_agent_conversation_counts(session, **selection) == []
 
 
-async def test_topic_options_keep_same_name_from_each_dataset(session, progress_data):
-    scope, topics, foreign_org, foreign_topic = progress_data
-    assert (
-        await queries.list_organization_topics(
-            session, organization_id=scope["organization_id"]
-        )
-        == topics
-    )
+async def test_topic_options_require_calls_and_keep_same_names(session, progress_data):
+    scope, (selected, same_name, _), foreign_org, foreign_topic = progress_data
+    assert await queries.list_organization_topics(
+        session, organization_id=scope["organization_id"]
+    ) == [selected, same_name]
     assert await queries.list_organization_topics(
         session, organization_id=foreign_org
     ) == [

@@ -88,9 +88,9 @@ to the requested period and casting the bucket to a date. The timeline requests 
   findings separately. Several calls on the same day contribute to the same category counts.
 - The call query groups the scoped conversation rows directly. A dated call awaiting findings
   still counts once. Calls missing `synthetic_started_at` fall outside the time predicates.
-- The topic query lists all topics in the resolved organization, ordered by name, dataset, and
-  ID. Empty topics are valid selections. Topics with the same name in different datasets keep
-  their own IDs. Empty selections return empty finding and call lists for the core to fill.
+- The topic query lists topics linked to at least one conversation in the resolved organization,
+  ordered by name, dataset, and ID. Topics with the same name in different datasets keep their own
+  IDs. A selection without matching calls in the date range returns empty finding and call lists.
 
 The reader uses the caller's session so membership, topics, and counts can share Daniel's
 read-only snapshot. The core calculates rates and endpoint changes from the returned records.
@@ -130,8 +130,8 @@ dates, topic and fixed daily period, applies filters together and discards stale
 Run `uv run seed-progress-demo` from backend in development/test mode. The seed is idempotent
 and preserves existing calls/reviews. Select **Progress Agent (synthetic)**, **Billing**,
 November 4–20, 2026: Procedure goes from 0% to 100% (+100 pp). November 3 alone shows one
-conversation with no change. December 1 alone is cannot-assess-only. **No conversations** is
-an intentionally empty topic. **Other Progress Agent (synthetic)** owns a separate single call.
+conversation with no change. December 1 alone is cannot-assess-only. Select **Account** on
+November 10 for an empty date range. **Other Progress Agent (synthetic)** owns a separate single call.
 
 Backend, with disposable PostgreSQL in TEST_DATABASE_URL:
 
