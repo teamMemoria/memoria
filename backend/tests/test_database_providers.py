@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -340,6 +341,27 @@ async def test_other_agents_calls_are_not_found(providers, data):
                 headers={"X-Dev-User": ALEX},
             )
             assert response.status_code == 404
+
+
+async def test_agent_list_exposes_synthetic_dates_separately(providers, data, session):
+    data.assessed.synthetic_started_at = datetime(2026, 11, 21, tzinfo=UTC)
+    data.undated.synthetic_started_at = datetime(
+        2026, 11, 5, 22, 30, tzinfo=timezone(timedelta(hours=-5))
+    )
+    session.add_all([data.assessed, data.undated])
+    await session.commit()
+
+    async with client_for(providers) as client:
+        response = await client.get(
+            "/api/agent/conversations", headers={"X-Dev-User": ALEX}
+        )
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[data.id(data.assessed)]["date"] == "2026-10-08"
+    assert rows[data.id(data.assessed)]["syntheticDate"] == "2026-11-21"
+    assert rows[data.id(data.undated)]["date"] is None
+    assert rows[data.id(data.undated)]["syntheticDate"] == "2026-11-06"
+    assert "syntheticDate" not in rows[data.id(data.processing)]
 
 
 async def test_permissions_come_from_the_stored_membership(providers, data):

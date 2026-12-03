@@ -24,6 +24,9 @@ class Conversation(ApiModel):
     # YYYY-MM-DD, the frontend appends T00:00:00Z itself. None when the source
     # recorded no date; it is never filled with a guess.
     date: str | None
+    synthetic_date: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     automated_result: AutomatedResult
     review_status: ReviewStatus | None
     overall_scoring: OverallScoring | None = None

@@ -89,7 +89,9 @@ export function simulationWorkspace(file: string | undefined, apiTarget: string,
     if (!id) {
       send(response, 200, Array.from(rows.values(), ({ record, card }) => ({
         id: record.id, sourceId: card.sourceId, agentId: record.agentId,
-        agentName: record.agentName, topic: card.topic, date: null,
+        agentName: record.agentName, topic: card.topic,
+        date: role === 'agent' ? record.date ?? card.date : null,
+        syntheticDate: role === 'agent' ? record.syntheticDate : undefined,
         automatedResult: 'cannot-assess', reviewStatus: null, flag: null,
         simulationScore: card.overallScoring?.score,
       })))

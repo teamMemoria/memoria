@@ -290,6 +290,8 @@ def conversation_summary(
     audit: Audit | None,
     agent: AgentIdentity,
     report: dict | None = None,
+    *,
+    synthetic_started_at: datetime | None = None,
 ) -> ConversationSummary:
     if audit is None:
         automated: AutomatedResult = "unavailable"
@@ -307,6 +309,7 @@ def conversation_summary(
         agent_id=agent.id,
         agent_name=agent.name,
         date=iso_date(conversation.conversation_date),
+        synthetic_date=iso_date(synthetic_started_at),
         automated_result=automated,
         review_status=review_status(audit),
         overall_scoring=report_overall(audit.assessment_report if audit else report),

@@ -133,6 +133,8 @@ An empty list is a `200` with `[]`, not an error.
 Requires `conversations:read-own`. Returns only the requester's conversations in their own
 organization, newest first. `automatedResult` and `reviewStatus` are independent fields:
 a processing call has `automatedResult: "processing"` and `reviewStatus: null`.
+`date` holds the recorded call date when available. `syntheticDate` is an optional UTC
+calendar date from the generated timeline. My Conversations labels this fallback as synthetic.
 
 | Status | Body | When |
 |---|---|---|

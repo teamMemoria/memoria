@@ -68,13 +68,14 @@ class DemoScorecards:
             if card and card.overall_scoring:
                 update = {
                     "topic": card.topic,
-                    "date": card.date,
+                    "date": row.date or card.date,
                     "simulation_score": card.overall_scoring.score,
                     "overall_scoring": card.overall_scoring,
                     "automated_result": "cannot-assess",
                     "review_status": None,
                 }
                 if isinstance(row, TeamConversation):
+                    update["date"] = card.date
                     update["flag"] = None
                 visible.append(row.model_copy(update=update))
         return visible

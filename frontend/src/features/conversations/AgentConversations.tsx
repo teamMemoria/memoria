@@ -184,6 +184,7 @@ export function AgentConversations({
               label="Conversations table"
               caption={simulation ? 'Your conversations.' : 'Your conversations, newest first. Needs review is an automated assessment, not a submitted Manager review request.'}
               scored={simulation}
+              showDate
               columns={reviewColumns}
               link={(conversation) => ({
                 className: 'conversation-open',

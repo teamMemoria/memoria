@@ -72,6 +72,7 @@ def setup(tmp_path, monkeypatch):
     call = next(c for c in data.calls[NORTHWIND] if c.id == "C1042")
     row = next(c for c in data.conversations[NORTHWIND] if c.id == call.id)
     call.source_id = row.source_id = "0"
+    row.synthetic_date = "2026-11-06"
     turn = next(t for t in call.transcript.turns if t.speaker == "Agent")
     identity = clip_identity(turn.text, turn.speaker, "am_michael")
     content = store(tmp_path, identity)
@@ -115,7 +116,7 @@ def test_hosted_demo_reads_narration_from_its_archive_directory(setup):
     content = store(hosted_cache, identity, b"ID3-test-hosted-narration")
     providers = client.app.state.providers
     call_id = call.id
-    archive = write_archive(directory, call)
+    archive = write_archive(directory, call.model_copy(update={"date": None}))
 
     client = TestClient(
         create_app(
@@ -138,6 +139,7 @@ def test_hosted_demo_reads_narration_from_its_archive_directory(setup):
     assert [(row["id"], row["simulationScore"]) for row in rows] == [(call_id, 75)]
     rows = client.get("/api/agent/conversations", headers={"X-Dev-User": ALEX}).json()
     assert [(row["id"], row["simulationScore"]) for row in rows] == [(call_id, 75)]
+    assert (rows[0]["date"], rows[0]["syntheticDate"]) == (call.date, "2026-11-06")
     profiles = client.get("/api/demo/profiles").json()
     assert {
         p["id"]: p["conversationCount"] for p in profiles if p["role"] == "agent"
