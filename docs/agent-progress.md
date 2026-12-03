@@ -11,9 +11,10 @@ Communication style separately so equal rates cannot hide one another. All chart
 dates and fixed 0–100% scale. A category without assessed findings says **No assessable results**. Each point
 combines findings from all this Agent's conversations on that UTC conversation
 date. Rates are `passes / (passes + needs_work)`: add counts before dividing, never average
-conversation percentages. Cannot-assess findings stay separate. Missing rates appear as gaps;
-a true zero remains zero. Focus/select/tap a point to inspect all categories for its day. The native Inspect day
-selector also reaches every date in long ranges without hundreds of tab stops. Mobile charts
+conversation percentages. Cannot-assess findings stay separate. Lines connect days with rates,
+and days without rates have no points. A true zero remains zero. Focus, select or tap a point
+to inspect all categories for its day. The native Inspect day selector also reaches every date
+in long ranges without hundreds of tab stops. Mobile charts
 scroll together within one viewport to preserve alignment and readable axis labels. Selecting a
 day marks that date across all four charts; day details show all category rates, counts and sample
 sizes. Each chart has a category caption and its existing category color.

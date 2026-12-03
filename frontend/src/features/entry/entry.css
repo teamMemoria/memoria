@@ -99,8 +99,6 @@
   outline-offset: 3px;
 }
 
-/* Native inputs retain their keyboard behaviour and accessible names. */
-.entry-choice input,
 .entry-sr-only {
   margin: -1px;
 }

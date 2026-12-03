@@ -85,7 +85,7 @@ function ProgressDot({
       <circle
         cx={cx}
         cy={cy}
-        r={(wide ? 4 : 3) + (inspectedDate === day.date ? 1.5 : 0)}
+        r={(wide ? 5 : 4) + (inspectedDate === day.date ? 1.5 : 0)}
         pointerEvents="none"
       />
     </g>
@@ -96,7 +96,11 @@ export function ProgressChart({ view }: { view: ProgressView }) {
   const id = useId()
   const wide = useSyncExternalStore(subscribeToProgressWidth, isWideProgress)
   const axisStyle = {
-    tick: { fontSize: wide ? 16 : 12, fill: 'var(--color-muted)' },
+    tick: {
+      fontSize: wide ? 16 : 13,
+      fontWeight: 500,
+      fill: 'var(--color-text)',
+    },
     tickLine: false,
     interval: 0,
   }
@@ -199,6 +203,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
                     >
                       <CartesianGrid
                         vertical={false}
+                        shapeRendering="crispEdges"
                         stroke="var(--color-table-border)"
                       />
                       <XAxis
@@ -211,7 +216,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
                         tickFormatter={(index: number) =>
                           formatDate(view.days[index].date)
                         }
-                        axisLine={{ stroke: 'var(--color-table-border)' }}
+                        axisLine={false}
                         tickMargin={6}
                         height={wide ? 30 : 24}
                       />
@@ -221,7 +226,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
                         {...axisStyle}
                         tickFormatter={(value: number) => `${value * 100}%`}
                         axisLine={false}
-                        width={wide ? 56 : 42}
+                        width={wide ? 56 : 46}
                       />
                       {inspected && (
                         <ReferenceLine
@@ -233,9 +238,12 @@ export function ProgressChart({ view }: { view: ProgressView }) {
                       )}
                       <Line
                         dataKey="result.value"
+                        type="linear"
+                        connectNulls
                         isAnimationActive={false}
                         stroke="var(--progress-series)"
-                        strokeWidth={wide ? 2.5 : 2}
+                        strokeWidth={3}
+                        strokeLinejoin="round"
                         activeDot={false}
                         dot={
                           <ProgressDot
