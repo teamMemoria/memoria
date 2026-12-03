@@ -11,7 +11,8 @@ from sqlalchemy import select, update
 
 from backend.core.config import Settings
 from backend.data.seed_progress_demo import AGENT_ID, DATASET, seed_progress_demo
-from backend.frameworks.database.models import Conversation, Topic
+from backend.entities.results import FindingResult
+from backend.frameworks.database.models import Conversation, Finding, Topic
 from backend.frameworks.fixtures.data import NORTHWIND
 from backend.frameworks.fixtures.providers import (
     create_fixture_providers,
@@ -20,11 +21,13 @@ from backend.frameworks.fixtures.providers import (
 from backend.main import create_app
 from backend.use_cases.progress import AgentProgressInteractor
 from tests.conftest import TEST_DATABASE_URL
-from tests.database_seed import ALEX, MAYA, seed
+from tests.database_seed import ALEX, MAYA, RILEY, SAM, seed
 from tests.test_narration import write_archive
 
 TOPICS = "/api/agent/progress/topics"
 TIMELINE = "/api/agent/progress/timeline"
+TEAM_TIMELINE = "/api/manager/progress/timeline"
+TEAM_AGENTS = "/api/manager/progress/agents"
 QUERY = {"from": "2026-11-04", "to": "2026-11-20", "topicId": 1}
 AGENT_HEADER = {"X-Dev-User": ALEX}
 
@@ -246,6 +249,7 @@ async def test_archived_progress_uses_visible_call_dates_and_scores(
     call = next(c for c in load_fixture_data().calls[NORTHWIND] if c.id == "C1042")
     archive = write_archive(tmp_path, call.model_copy(update={"date": None}))
     cards = json.loads(archive.read_text())
+    cards[3]["agent_name"] = "Sam Rivera"
     for card, score in zip(cards[:4], [0, 80, 100, 99], strict=True):
         criterion = next(c for c in card["criteria"] if c["id"] == "procedure")
         criterion["scoring"] = {
@@ -303,3 +307,77 @@ async def test_archived_progress_uses_visible_call_dates_and_scores(
         assert procedure["last"]["date"] == "2026-11-06"
         assert procedure["scoreChangePp"] == 60
         assert procedure["passRateChangePp"] is None
+
+        params = {"from": "2026-11-04", "to": "2026-11-06"}
+        manager = {"X-Dev-User": MAYA}
+        response = await client.get(TEAM_TIMELINE, params=params, headers=manager)
+        assert response.status_code == 200, response.text
+        team = response.json()
+        assert team["metricBasis"] == "score"
+        assert team["window"]["callCount"] == 4
+        procedure = team["window"]["points"][0]["criteria"][0]
+        assert procedure["scoredCalls"] == 3
+        assert procedure["averageScore"] == pytest.approx((0 + 80 + 99) / 300)
+
+
+async def test_manager_progress_uses_team_counts_or_the_selected_agent(
+    committed_sessions,
+):
+    async with committed_sessions() as session:
+        data = await seed(session)
+        start = date(2026, 10, 8)
+        await session.execute(
+            update(Conversation)
+            .where(
+                Conversation.id.in_(
+                    [data.reviewed.id, data.sam_call.id, data.harbor_call.id]
+                )
+            )
+            .values(conversation_date=start)
+        )
+        await session.execute(
+            update(Finding)
+            .where(Finding.id == data.reviewed_finding.id)
+            .values(result=FindingResult.PASS)
+        )
+        await session.commit()
+
+    app = create_app(settings=Settings(app_env="test", database_url=TEST_DATABASE_URL))
+    query = {"from": "2026-10-08", "to": "2026-10-14"}
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-Dev-User": MAYA},
+        ) as client,
+    ):
+        response = await client.get(TEAM_AGENTS)
+        assert response.status_code == 200, response.text
+        assert [agent["id"] for agent in response.json()] == [ALEX, SAM]
+        assert (await client.get(TEAM_AGENTS, headers=AGENT_HEADER)).status_code == 403
+        assert (
+            await client.get(TEAM_TIMELINE, params=query, headers=AGENT_HEADER)
+        ).status_code == 403
+        assert (
+            await client.get(TEAM_TIMELINE, params={**query, "agentId": RILEY})
+        ).status_code == 404
+        assert (
+            await client.get(TEAM_TIMELINE, params={**query, "agentId": ""})
+        ).status_code == 422
+
+        for agent_id, call_count, rate in (
+            (None, 4, 1 / 3),
+            (ALEX, 3, 1 / 2),
+            (SAM, 1, 0),
+        ):
+            params = query if agent_id is None else {**query, "agentId": agent_id}
+            response = await client.get(TEAM_TIMELINE, params=params)
+            assert response.status_code == 200, response.text
+            result = response.json()
+            assert result["agentId"] == agent_id
+            assert result["dateBasis"] == "conversation"
+            assert result["window"]["callCount"] == call_count
+            first = result["window"]["points"][0]
+            assert first["start"] == query["from"]
+            assert first["criteria"][0]["passRate"] == pytest.approx(rate)

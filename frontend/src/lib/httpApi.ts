@@ -1,5 +1,5 @@
 import type { CallApi, TranscriptTurn } from '../types/callReview'
-import type { ProgressApi } from '../types/progress'
+import type { ManagerProgressApi, ProgressApi } from '../types/progress'
 import type { DemoProfilesApi, ViewerApi } from '../types/viewer'
 import type { ApprovedKnowledgeApi, KnowledgeReviewApi } from '../types/knowledge'
 import type { ConversationsApi } from '../features/conversations/conversations'
@@ -93,6 +93,14 @@ export function createHttpApis(baseUrl = '', simulation = false) {
       return request(user, `/api/agent/progress/timeline?${query}`)
     },
   }
+  const managerProgressApi: ManagerProgressApi = {
+    agents: (user) => request(user, '/api/manager/progress/agents'),
+    progress: (user, selection, agentId) => {
+      const query = new URLSearchParams({ from: selection.from, to: selection.to })
+      if (agentId !== null) query.set('agentId', agentId)
+      return request(user, `/api/manager/progress/timeline?${query}`)
+    },
+  }
   const callApi: CallApi = {
     getNarration: (...args) => narration('agent', ...args),
     getCallForAgent: (user, id) => optional(user, callPath('agent', id)),
@@ -132,6 +140,7 @@ export function createHttpApis(baseUrl = '', simulation = false) {
     profilesApi,
     conversationsApi,
     progressApi,
+    managerProgressApi,
     callApi,
     knowledgeApi,
     teamReviewApi,

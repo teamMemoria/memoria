@@ -1,4 +1,4 @@
-"""Progress over time, for an Agent and for a Manager looking at one Agent."""
+"""Progress over time for an Agent, or for a Manager's team or selected Agent."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -14,11 +14,22 @@ from backend.frameworks.http.dependencies import ProvidersDep
 from backend.frameworks.http.reviews import ReviewerDep
 from backend.interface_adapters.ports import ProgressProvider, Providers
 from backend.interface_adapters.presenters.progress import (
+    present_manager_timeline,
     present_timeline,
     present_topic,
 )
-from backend.schemas.progress import AgentProgress, ProgressTimeline, ProgressTopic
-from backend.use_cases.progress import AgentProgressInputBoundary, ProgressInput
+from backend.schemas.progress import (
+    AgentProgress,
+    ManagerProgressTimeline,
+    ProgressAgent,
+    ProgressTimeline,
+    ProgressTopic,
+)
+from backend.use_cases.progress import (
+    AgentProgressInputBoundary,
+    ManagerProgressInputBoundary,
+    ProgressInput,
+)
 
 router = APIRouter()
 
@@ -47,12 +58,19 @@ def progress_query(
 ProgressQueryDep = Annotated[ProgressQuery, Depends(progress_query)]
 
 
-class TimelineQuery(BaseModel):
+class TimelineDates(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     start: date = Field(alias="from")
     end: date = Field(alias="to")
+
+
+class TimelineQuery(TimelineDates):
     topic_id: PositiveInt | None = Field(default=None, alias="topicId")
+
+
+class ManagerTimelineQuery(TimelineDates):
+    agent_id: str | None = Field(default=None, alias="agentId", min_length=1)
 
 
 def get_agent_progress(request: Request) -> AgentProgressInputBoundary:
@@ -63,6 +81,18 @@ def get_agent_progress(request: Request) -> AgentProgressInputBoundary:
 
 
 TimelineDep = Annotated[AgentProgressInputBoundary, Depends(get_agent_progress)]
+
+
+def get_manager_progress(request: Request) -> ManagerProgressInputBoundary:
+    progress = request.app.state.manager_progress
+    if progress is None:
+        raise ProviderUnavailableError("no Manager timeline provider configured")
+    return progress
+
+
+ManagerTimelineDep = Annotated[
+    ManagerProgressInputBoundary, Depends(get_manager_progress)
+]
 
 
 def progress_provider(providers: Providers) -> ProgressProvider:
@@ -97,6 +127,35 @@ async def own_progress_timeline(
     except RecordNotFoundError as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
     return present_timeline(output)
+
+
+@router.get("/api/manager/progress/agents", response_model=list[ProgressAgent])
+async def manager_progress_agents(
+    user: ReviewerDep, progress: ManagerTimelineDep
+) -> list[ProgressAgent]:
+    try:
+        agents = await progress.agents(user)
+    except RecordNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
+    return [ProgressAgent(id=agent.id, name=agent.name) for agent in agents]
+
+
+@router.get("/api/manager/progress/timeline", response_model=ManagerProgressTimeline)
+async def manager_progress_timeline(
+    user: ReviewerDep,
+    progress: ManagerTimelineDep,
+    query: Annotated[ManagerTimelineQuery, Query()],
+) -> ManagerProgressTimeline:
+    """Return daily results for the organization or a single in-scope Agent."""
+    try:
+        output = await progress.progress(
+            user, DateRange(query.start, query.end), query.agent_id
+        )
+    except ValueError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+    except RecordNotFoundError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
+    return present_manager_timeline(output)
 
 
 @router.get("/api/agent/progress", response_model=AgentProgress)

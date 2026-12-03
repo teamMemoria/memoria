@@ -1,5 +1,5 @@
 import type {
-  ProgressResponse,
+  DailyProgressResponse,
   ProgressCriterion,
   ProgressSelection,
 } from '../../types/progress'
@@ -35,7 +35,7 @@ export const rateLabel = (value: number | null) =>
   value === null ? 'Unavailable' : `${(value * 100).toFixed(1)}%`
 export const sampleLabel = (value: ProgressCriterion) =>
   `${value.counts.meetsCriteria} pass · ${value.counts.needsReview} needs work · ${value.counts.cannotAssess} cannot assess (${value.assessed} assessed)`
-export function presentProgress(data: ProgressResponse) {
+export function presentProgress(data: DailyProgressResponse) {
   const window = data.window
   const scores = data.metricBasis === 'score'
   const valueOf = (result: ProgressCriterion) => scores ? result.averageScore ?? null : result.passRate
@@ -76,7 +76,7 @@ export function presentProgress(data: ProgressResponse) {
     }
   })
   return {
-    key: `${data.agentId}:${window.from}:${window.to}`,
+    key: JSON.stringify([data.agentId, window.from, window.to]),
     metric: scores ? 'score' : 'pass rate',
     callCount: window.callCount,
     from: window.from,

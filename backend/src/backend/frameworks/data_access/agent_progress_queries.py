@@ -1,4 +1,4 @@
-"""PostgreSQL reader for the Agent progress snapshot."""
+"""PostgreSQL reader for an organization or Agent progress snapshot."""
 
 from datetime import UTC, date
 
@@ -13,7 +13,7 @@ from backend.use_cases.progress import FindingTrend, PeriodCallCount, TopicOptio
 
 def _scoped_conversations(
     organization_id: int,
-    agent_id: int,
+    agent_id: int | None,
     window: DateWindow,
     period: ProgressPeriod,
     topic_id: int | None,
@@ -34,11 +34,10 @@ def _scoped_conversations(
     statement = (
         select(bucket)
         .select_from(Conversation)
-        .where(
-            Conversation.organization_id == organization_id,
-            Conversation.agent_id == agent_id,
-        )
+        .where(Conversation.organization_id == organization_id)
     )
+    if agent_id is not None:
+        statement = statement.where(Conversation.agent_id == agent_id)
     if topic_id is None:
         statement = statement.where(
             clock >= window.start.astimezone(UTC).date(),
@@ -57,7 +56,7 @@ async def get_agent_performance_trends(
     session: AsyncSession,
     *,
     organization_id: int,
-    agent_id: int,
+    agent_id: int | None,
     window: DateWindow,
     period: ProgressPeriod,
     topic_id: int | None = None,
@@ -84,7 +83,7 @@ async def get_agent_conversation_counts(
     session: AsyncSession,
     *,
     organization_id: int,
-    agent_id: int,
+    agent_id: int | None,
     window: DateWindow,
     period: ProgressPeriod,
     topic_id: int | None = None,

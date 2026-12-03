@@ -37,6 +37,17 @@ the category. Comparison endpoints and score changes come from those daily avera
 The dated-call list uses the source date where available and the generated UTC calendar date
 as its fallback. Calls with neither date remain outside the timeline.
 
+## Manager team progress
+
+**Team progress** opens with **All agents** and the same 56-day default as My Progress.
+Choose an agent to drill into their conversations while keeping the applied date range.
+The agent list stays available across date ranges. Managers can see only their own organization.
+
+In the team view, daily pass rates use the combined assessed findings from all matching
+conversations for each category. In the hosted demo, daily scores use the average of the
+recorded conversation scores for that category. Both views show daily sample counts and compare
+the first and last assessed days in the selected range.
+
 ## Ownership and architecture
 
 - Daniel #168: neutral contracts/interactor, persistence port and membership/snapshot adapter,

@@ -1,6 +1,10 @@
 import { useCallback, useState } from 'react'
 import type { Viewer } from '../../types/viewer'
-import type { ProgressApi, ProgressSelection } from '../../types/progress'
+import type {
+  ManagerProgressApi,
+  ProgressApi,
+  ProgressSelection,
+} from '../../types/progress'
 import { useResource } from '../../lib/useResource'
 import {
   defaultSelection,
@@ -8,23 +12,37 @@ import {
   validateSelection,
 } from './presenter'
 
-export function useProgress(viewer: Viewer, api: ProgressApi | null) {
+export function useProgress(
+  viewer: Viewer,
+  api: ProgressApi | null,
+  managerApi: ManagerProgressApi | null,
+) {
+  const team = viewer.role === 'manager'
+  const available = team ? managerApi !== null : api !== null
   const [draft, setDraft] = useState(() => defaultSelection(new Date()))
   const [selection, setSelection] = useState(draft)
+  const [agentId, selectAgent] = useState<string | null>(null)
+  const readAgents = useCallback(
+    () => managerApi!.agents(viewer.id),
+    [managerApi, viewer.id],
+  )
+  const agents = useResource(team && managerApi ? readAgents : null)
   const read = useCallback(async () => {
-    const result = await api!.progress(viewer.id, selection)
+    const result = team
+      ? await managerApi!.progress(viewer.id, selection, agentId)
+      : await api!.progress(viewer.id, selection)
     if (
-      result.agentId !== viewer.id ||
+      result.agentId !== (team ? agentId : viewer.id) ||
       result.period !== 'day' ||
       result.window.from !== selection.from ||
       result.window.to !== selection.to ||
-      result.topic !== null ||
+      (!team && (!('topic' in result) || result.topic !== null)) ||
       result.dateBasis !== 'conversation'
     )
       throw new Error('Progress does not match the requested selection.')
     return presentProgress(result)
-  }, [api, viewer.id, selection])
-  const state = useResource(api ? read : null)
+  }, [team, api, managerApi, viewer.id, selection, agentId])
+  const state = useResource(available ? read : null)
   const validation = validateSelection(draft)
   function change<K extends keyof ProgressSelection>(
     key: K,
@@ -36,6 +54,10 @@ export function useProgress(viewer: Viewer, api: ProgressApi | null) {
     if (!validation) setSelection({ ...draft })
   }
   return {
+    available,
+    agents,
+    agentId,
+    selectAgent,
     draft,
     state,
     validation,

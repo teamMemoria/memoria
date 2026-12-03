@@ -19,6 +19,7 @@ from backend.interface_adapters.presenters.assessments import AgentIdentity
 from backend.schemas.progress import (
     AgentProgress,
     CriterionProgress,
+    ManagerProgressTimeline,
     ProgressPoint,
     ProgressTimeline,
     ProgressTopic,
@@ -31,8 +32,12 @@ from backend.schemas.progress import (
 from backend.schemas.progress import ResultCounts as ResultCountsResponse
 from backend.use_cases.progress import (
     AssessedDay,
+    CategoryComparison,
     CriterionResult,
+    ManagerProgressOutput,
+    MetricBasis,
     ProgressOutput,
+    ProgressWindow,
     TopicOption,
 )
 
@@ -120,10 +125,11 @@ def _timeline_endpoint(endpoint: AssessedDay | None) -> TimelineEndpoint | None:
     )
 
 
-def present_timeline(output: ProgressOutput) -> ProgressTimeline:
-    window = output.window
+def _timeline_comparisons(
+    categories: tuple[CategoryComparison, ...], metric_basis: MetricBasis
+) -> list[TimelineComparison]:
     comparisons = []
-    for comparison in output.comparisons:
+    for comparison in categories:
         criterion_id = CRITERION_FOR_CATEGORY[comparison.category]
         comparisons.append(
             TimelineComparison(
@@ -133,10 +139,33 @@ def present_timeline(output: ProgressOutput) -> ProgressTimeline:
                 last=_timeline_endpoint(comparison.last),
                 pass_rate_change_pp=comparison.pass_rate_change_pp,
                 score_change_pp=comparison.change_pp
-                if output.metric_basis == "score"
+                if metric_basis == "score"
                 else None,
             )
         )
+    return comparisons
+
+
+def _timeline_window(window: ProgressWindow) -> TimelineWindow:
+    return TimelineWindow(
+        from_=window.dates.first,
+        to=window.dates.last,
+        call_count=window.call_count,
+        points=[
+            TimelinePoint(
+                start=point.start,
+                end=point.end,
+                call_count=point.call_count,
+                has_results=point.has_results,
+                overall=result_counts(point.overall),
+                criteria=[_timeline_criterion(item) for item in point.criteria],
+            )
+            for point in window.points
+        ],
+    )
+
+
+def present_timeline(output: ProgressOutput) -> ProgressTimeline:
     return ProgressTimeline(
         agent_id=output.agent_id,
         agent_name=output.agent_name,
@@ -144,21 +173,16 @@ def present_timeline(output: ProgressOutput) -> ProgressTimeline:
         period=output.period.value,
         date_basis=output.date_basis,
         metric_basis=output.metric_basis,
-        window=TimelineWindow(
-            from_=window.dates.first,
-            to=window.dates.last,
-            call_count=window.call_count,
-            points=[
-                TimelinePoint(
-                    start=point.start,
-                    end=point.end,
-                    call_count=point.call_count,
-                    has_results=point.has_results,
-                    overall=result_counts(point.overall),
-                    criteria=[_timeline_criterion(item) for item in point.criteria],
-                )
-                for point in window.points
-            ],
-        ),
-        comparisons=comparisons,
+        window=_timeline_window(output.window),
+        comparisons=_timeline_comparisons(output.comparisons, output.metric_basis),
+    )
+
+
+def present_manager_timeline(output: ManagerProgressOutput) -> ManagerProgressTimeline:
+    return ManagerProgressTimeline(
+        agent_id=output.agent_id,
+        period="day",
+        metric_basis=output.metric_basis,
+        window=_timeline_window(output.window),
+        comparisons=_timeline_comparisons(output.comparisons, output.metric_basis),
     )

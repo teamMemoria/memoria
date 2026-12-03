@@ -9,7 +9,7 @@ import './styles/controls.css'
 
 const {
   viewerApi, profilesApi, conversationsApi, progressApi, callApi, knowledgeApi,
-  teamReviewApi, knowledgeReviewApi,
+  teamReviewApi, knowledgeReviewApi, managerProgressApi,
 } = createDependencies()
 
 createRoot(document.getElementById('root')!).render(
@@ -20,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
         profilesApi={profilesApi}
         conversationsApi={conversationsApi}
         progressApi={progressApi}
+        managerProgressApi={managerProgressApi}
         callApi={callApi}
         knowledgeApi={knowledgeApi}
         teamReviewApi={teamReviewApi}
