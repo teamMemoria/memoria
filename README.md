@@ -58,7 +58,7 @@ When the Layer 2 pilot is enabled, the knowledge import (`POST /api/manager/know
 
 | Part | Technology | Hosting |
 | --- | --- | --- |
-| Web interface | React, TypeScript, Vite | Netlify |
+| Web interface | React, TypeScript, Vite | Vercel |
 | HTTP API | Python, FastAPI, Uvicorn | Railway |
 | Persistence | PostgreSQL 17 with pgvector | Railway |
 | Database access and migrations | SQLAlchemy, psycopg, Alembic | Backend service |
@@ -68,7 +68,7 @@ When the Layer 2 pilot is enabled, the knowledge import (`POST /api/manager/know
 Browser
    │ HTTPS
    ▼
-React frontend — Netlify
+React frontend — Vercel
    │ HTTPS / JSON
    ▼
 FastAPI backend — Railway
@@ -200,7 +200,7 @@ For native backend setup, data commands, and migrations, see the [backend guide]
 
 ## Hosting
 
-See the [deployment guide](docs/deployment.md) to set up Railway and Netlify, configure the hosted demo, and verify a release.
+See the [deployment guide](docs/deployment.md) to set up Railway and Vercel, configure the hosted demo, and verify a release.
 
 ## Development checks
 
