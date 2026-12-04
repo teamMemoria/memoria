@@ -14,9 +14,10 @@ from ml.metrics.prepare import (
 )
 from ml.metrics.score import MIDPOINT_VERSION, midpoint_percentage
 
-from backend.entities.score_policy import PercentagePolicy
+from backend.entities.score_policy import ScoringPolicy
 from backend.frameworks.data_access.analysis import AnalysisService
 from backend.frameworks.data_access.draft_setup import pilot_knowledge_import
+from backend.interface_adapters.abcd.fulfilment_checks import validate_recorded_evidence
 from backend.interface_adapters.abcd.scorer import TemplatePilot
 from backend.interface_adapters.policy_review import VERSION as POLICY_VERSION
 from backend.interface_adapters.policy_review import PolicyScoring
@@ -62,7 +63,9 @@ def pilot_services(sessions, settings, config: dict):
             adapter=pilot,
             report_parser=pilot.parse,
             include_knowledge_provenance=True,
-            percentage_policy=PercentagePolicy(MIDPOINT_VERSION, midpoint_percentage),
+            scoring_policy=ScoringPolicy(
+                MIDPOINT_VERSION, midpoint_percentage, validate_recorded_evidence
+            ),
         ),
         pilot_knowledge_import(sessions, settings),
     )

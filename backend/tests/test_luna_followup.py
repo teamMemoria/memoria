@@ -190,7 +190,7 @@ def test_scorer_only_applies_bound_proposals_to_unresolved_checks():
     }
     report = service.adapter.analyse(request)
     parsed = service.report_parser(request, report)
-    validate_payload(request, parsed, policy=service.percentage_policy)
+    validate_payload(request, parsed, policy=service.scoring_policy)
     prior_checks = {
         c["rule_id"]: c for m in baseline["categories"] for c in m["scoring"]["checks"]
     }

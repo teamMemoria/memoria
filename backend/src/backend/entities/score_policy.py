@@ -1,4 +1,4 @@
-"""Combine metric scores using a configured weight profile or evaluation form."""
+"""Configure scoring and combine metrics using a weight profile or evaluation form."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -6,11 +6,19 @@ from math import fsum, isfinite
 
 from backend.entities.assessments import CRITERION_IDS
 
+# Category, rule, outcome, profile ID, available turns, cited turns.
+# The policy can accept recorded proof in place of an approved reference, or
+# reject a check that requires recorded proof even when it cites a reference.
+type RecordedEvidence = Callable[
+    [str, str, str, str | None, dict[int, dict], list[dict]], bool
+]
+
 
 @dataclass(frozen=True)
-class PercentagePolicy:
+class ScoringPolicy:
     version: str
     calculate: Callable[[float, float, float], float | None]
+    recorded_evidence: RecordedEvidence | None = None
 
 
 def form_weights(criteria):
