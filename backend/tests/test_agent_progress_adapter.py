@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import text
 
-from backend.entities.identity import AGENT_PERMISSIONS, CurrentUser
+from backend.entities.identity import CurrentUser
 from backend.entities.progress import DateRange, ResultCounts
 from backend.entities.results import FindingCategory
 from backend.errors import ProviderUnavailableError, RecordNotFoundError
@@ -20,6 +20,7 @@ from backend.use_cases.progress import (
     TopicOption,
 )
 from tests.database_seed import ALEX, MAYA, NORTHWIND, UNLINKED, seed
+from tests.fixtures.identities import AGENT_PERMISSIONS
 
 SELECTION = ProgressInput(DateRange(date(2026, 11, 1), date(2026, 11, 28)), 7)
 USER = CurrentUser(ALEX, NORTHWIND, AGENT_PERMISSIONS)

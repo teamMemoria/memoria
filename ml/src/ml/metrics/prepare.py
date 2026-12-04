@@ -9,6 +9,13 @@ from ml.wording import quotation_context
 
 METRICS = ("procedure", "completeness", "communication-style", "answer-support")
 DEFAULT_WEIGHT_PROFILE = "ordinary-support-draft-1"
+# This exact catalogue only corrected prose pointing to retired helpers.
+# Keep its previous review key so existing Luna reviews still match.
+REVIEW_VERSION_ALIASES = {
+    "sha256:2ab9277f6e11cded7d78948bbaf3804001e5bafedb89f1aba302ded30169b281": (
+        "sha256:f9f45468a54f506352db69345df9521f1774e014718f16c51f97429ae1ace908"
+    ),
+}
 
 
 def expand_common(common):
@@ -140,20 +147,21 @@ def catalogue(common, categories, *, weight_profile_id=DEFAULT_WEIGHT_PROFILE):
     profile = deepcopy(profiles[0])
     profile["version"] = digest(profiles[0])
     _validate_weights(profile["weights"])
+    # Transcript reviews depend on the checks, not the later aggregation.
+    version = digest(
+        [
+            common,
+            [
+                {key: value for key, value in category.items() if key != "weights"}
+                for category in categories
+            ],
+        ]
+    )
     return {
         "common": deepcopy(common),
         "categories": categories,
         "weight_profile": profile,
-        # Transcript reviews depend on the checks, not the later aggregation.
-        "version": digest(
-            [
-                common,
-                [
-                    {key: value for key, value in category.items() if key != "weights"}
-                    for category in categories
-                ],
-            ]
-        ),
+        "version": REVIEW_VERSION_ALIASES.get(version, version),
     }
 
 

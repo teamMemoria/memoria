@@ -19,6 +19,7 @@ def test_recurring_questions_preserve_each_variant_and_require_exact_evidence():
                     "text": "What is the return period?",
                 },
                 {"turn_id": 2, "speaker": "agent", "text": answer},
+                {"turn_id": 3, "speaker": "action", "text": "Use 90 days."},
             ],
         }
         for i, answer in [(1, "Thirty days."), (2, "Sixty days.")]

@@ -6,8 +6,6 @@ from datetime import date
 import pytest
 
 from backend.entities.identity import (
-    AGENT_PERMISSIONS,
-    MANAGER_PERMISSIONS,
     CurrentUser,
 )
 from backend.entities.progress import DateRange, ResultCounts
@@ -21,6 +19,7 @@ from backend.use_cases.progress import (
     TopicOption,
     WindowRecords,
 )
+from tests.fixtures.identities import AGENT_PERMISSIONS, MANAGER_PERMISSIONS
 
 AGENT = CurrentUser("agent-a", "org-a", AGENT_PERMISSIONS)
 TOPIC = TopicOption(7, "Billing", "synthetic-progress")

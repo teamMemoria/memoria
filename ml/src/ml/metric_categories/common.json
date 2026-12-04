@@ -76,8 +76,8 @@
       "section_id",
       "quote"
     ],
-    "quotation_validation": "Reuse ml.citations.validate_citations for exact source/version/quotation checks. It does not establish relevance or semantic support.",
-    "eligibility": "Reuse ml.references eligibility and interpretation limits. Require applicable scope, matching approved version and valid review dates. Pending bindings, unapproved drafts, blocked/unsafe sources and unavailable facts cannot establish performance results.",
+    "quotation_validation": "The assessment validator checks exact source IDs, versions, and quotations. These checks do not establish relevance or semantic support.",
+    "eligibility": "The scoring policy checks reference eligibility and interpretation limits. Require applicable scope, matching approved version and valid review dates. Pending bindings, unapproved drafts, blocked or unsafe sources, and unavailable facts cannot establish performance results.",
     "positive_and_negative": "Every satisfied and breached unit requires the template’s evidence. No uncited pass; an absent record never establishes an omission.",
     "omission": "Require direct evidence of an explicit omission or an authoritative complete record that actually establishes non-performance. A missing log entry, transcript silence or incomplete record alone is not sufficient.",
     "records": "Preserve records’ provenance and coverage. Blank action values, generic updates, started validation and queries without their results prove neither successful validation nor external outcomes.",

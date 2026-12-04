@@ -6,16 +6,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
-from backend.entities.identity import DEV_IDENTITIES, CurrentUser
-from backend.frameworks.fixtures.data import NORTHWIND
-from backend.frameworks.fixtures.providers import (
-    create_fixture_providers,
-    load_fixture_data,
-)
+from backend.entities.identity import CurrentUser
 from backend.frameworks.narration import clip_identity, clip_key, read_clip, text_hash
 from backend.main import create_app
 from backend.schemas import DemoProfile
 from backend.schemas.reviews import FindingReviewDetail, TeamConversation
+from tests.fixtures.data import NORTHWIND
+from tests.fixtures.identities import DEV_IDENTITIES
+from tests.fixtures.providers import (
+    create_fixture_providers,
+    load_fixture_data,
+)
 
 ALEX = "agent-alex-morgan"
 MAYA = "manager-maya-chen"

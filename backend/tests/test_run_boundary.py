@@ -7,13 +7,13 @@ import httpx
 
 from backend.core.config import Settings
 from backend.frameworks.data_access.analysis import AnalysisRunsAdapter
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
 from backend.use_cases.assessment_runs import (
     AssessmentRunsInteractor,
     RunOutput,
     StartOutput,
 )
+from tests.fixtures.providers import create_fixture_providers
 
 
 class Repository:

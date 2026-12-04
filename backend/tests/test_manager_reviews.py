@@ -21,12 +21,12 @@ from backend.frameworks.database.models import (
     ManagerReview,
     ManagerReviewOutcome,
 )
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.interface_adapters.presenters.reviews import decision_schema
 from backend.main import create_app
 from backend.schemas.reviews import DecisionInput
 from backend.use_cases.record_review_decision import RecordReviewDecision
 from tests.database_seed import ALEX, HARBOR, MAYA, NORTHWIND, SAM, seed, sessions_for
+from tests.fixtures.providers import create_fixture_providers
 
 NOW = datetime(2026, 11, 2, 11, 0, tzinfo=UTC)
 DECISION = {

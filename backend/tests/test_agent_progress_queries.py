@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import text, update
 
-from backend.entities.identity import AGENT_PERMISSIONS, CurrentUser
+from backend.entities.identity import CurrentUser
 from backend.entities.progress import (
     DateRange,
     DateWindow,
@@ -32,6 +32,7 @@ from backend.use_cases.progress import (
     TopicOption,
 )
 from tests.database_seed import ALEX, NORTHWIND, seed
+from tests.fixtures.identities import AGENT_PERMISSIONS
 
 FIRST = date(2026, 11, 4)
 MIDDLE = date(2026, 11, 5)

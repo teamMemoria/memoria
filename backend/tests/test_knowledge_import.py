@@ -6,13 +6,11 @@ from pathlib import Path
 
 import httpx
 import pytest
-from ml.abcd import _source_metadata, prepare_dataset
 from sqlalchemy import func, select
 
 from backend.core.config import Settings
 from backend.entities.inferred_knowledge import AgreementSettings
 from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
-from backend.frameworks.data_access.assessment_storage import import_prepared
 from backend.frameworks.data_access.database import create_database_providers
 from backend.frameworks.data_access.draft_setup import pilot_knowledge_import
 from backend.frameworks.data_access.knowledge_import import (
@@ -31,10 +29,11 @@ from backend.frameworks.database.models import (
     ReviewAction,
     knowledge_draft_conversations,
 )
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.interface_adapters.drafts import draft_candidates
 from backend.main import create_app
 from tests.database_seed import ALEX, HARBOR, MAYA, NORTHWIND, seed, sessions_for
+from tests.fixtures.abcd import prepared_evidence, seed_prepared_conversation
+from tests.fixtures.providers import create_fixture_providers
 
 FIXTURE = Path(__file__).parent / "fixtures" / "knowledge_pipeline_output.json"
 NOW = datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
@@ -400,27 +399,16 @@ async def add_promo_calls(session, data, values, first=90000):
     """One stored call per value, each giving that many days for promo codes."""
     conversations = []
     for index, days in enumerate(values, first):
-        evidence = prepare_dataset(
+        evidence = prepared_evidence(
             {
-                "train": [
-                    {
-                        "convo_id": index,
-                        "original": [
-                            ["customer", "How long are standard promo codes valid?"],
-                            [
-                                "agent",
-                                f"Standard promo codes expire after {days} days.",
-                            ],
-                        ],
-                    }
+                "convo_id": index,
+                "original": [
+                    ["customer", "How long are standard promo codes valid?"],
+                    ["agent", f"Standard promo codes expire after {days} days."],
                 ],
-                "dev": [],
-                "test": [],
-            },
-            _source_metadata(),
-            (str(index),),
+            }
         )
-        await import_prepared(session, data.northwind.id, data.alex_agent.id, evidence)
+        await seed_prepared_conversation(session, data.alex_agent, evidence)
         conversations.extend(evidence["conversations"])
     await session.commit()
     return conversations

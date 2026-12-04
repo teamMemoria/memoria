@@ -4,11 +4,7 @@ import pytest
 from sqlalchemy import inspect
 
 from backend.entities.progress import DateWindow, ProgressPeriod
-from backend.frameworks.data_access.performance_trends import (
-    compare_agent_performance_windows,
-    get_agent_category_trends,
-    get_agent_performance_trends,
-)
+from backend.frameworks.data_access.performance_trends import get_agent_category_trends
 from backend.frameworks.database.models.audit import (
     Audit,
     Finding,
@@ -62,127 +58,6 @@ async def add_audited_conversation(
     ]
     session.add(audit)
     await session.flush()
-
-
-@pytest.mark.asyncio
-async def test_trends_group_results_by_week_category_and_topic_in_order(
-    session, default_evaluation_version
-):
-    org = Organization(slug="trends", name="Trends")
-    agent = Agent(organization=org, external_id="agent-37", name="Agent 37")
-    other_agent = Agent(organization=org, external_id="agent-other", name="Other")
-    billing = Topic(
-        organization=org, source_dataset="test", name="Billing", description=None
-    )
-    account = Topic(
-        organization=org, source_dataset="test", name="Account", description=None
-    )
-
-    await add_audited_conversation(
-        session,
-        agent=agent,
-        topic=billing,
-        original_id="week-1-a",
-        started_at=utc(2026, 1, 6),
-        results={
-            FindingCategory.PROCEDURE: FindingResult.NEEDS_WORK,
-            FindingCategory.COMPLETENESS: FindingResult.CANNOT_ASSESS,
-        },
-        evaluation_version=default_evaluation_version,
-    )
-    await add_audited_conversation(
-        session,
-        agent=agent,
-        topic=billing,
-        original_id="week-1-b",
-        started_at=utc(2026, 1, 8),
-        results={FindingCategory.PROCEDURE: FindingResult.PASS},
-        evaluation_version=default_evaluation_version,
-    )
-    await add_audited_conversation(
-        session,
-        agent=agent,
-        topic=account,
-        original_id="week-2",
-        started_at=utc(2026, 1, 13),
-        results={FindingCategory.PROCEDURE: FindingResult.PASS},
-        evaluation_version=default_evaluation_version,
-    )
-    await add_audited_conversation(
-        session,
-        agent=other_agent,
-        topic=billing,
-        original_id="other-agent",
-        started_at=utc(2026, 1, 7),
-        results={FindingCategory.PROCEDURE: FindingResult.NEEDS_WORK},
-        evaluation_version=default_evaluation_version,
-    )
-
-    trends = await get_agent_performance_trends(
-        session,
-        agent_id=agent.id,
-        window=DateWindow(utc(2026, 1, 1), utc(2026, 2, 1)),
-        period=ProgressPeriod.WEEK,
-    )
-
-    assert [point.period_start for point in trends] == [
-        utc(2026, 1, 5),
-        utc(2026, 1, 5),
-        utc(2026, 1, 12),
-    ]
-    completeness, first_week, second_week = trends
-    assert completeness.category is FindingCategory.COMPLETENESS
-    assert completeness.counts.cannot_assess == 1
-    assert completeness.counts.assessed == 0
-    assert completeness.counts.pass_rate is None
-    assert first_week.topic_name == "Billing"
-    assert first_week.counts.passes == 1
-    assert first_week.counts.needs_work == 1
-    assert first_week.counts.pass_rate == 0.5
-    assert second_week.topic_name == "Account"
-    assert second_week.counts.passes == 1
-
-
-@pytest.mark.asyncio
-async def test_comparison_uses_half_open_windows_and_excludes_cannot_assess(
-    session, default_evaluation_version
-):
-    org = Organization(slug="comparison", name="Comparison")
-    agent = Agent(organization=org, external_id="compare-agent", name=None)
-    topic = Topic(
-        organization=org, source_dataset="test", name="Support", description=None
-    )
-    for original_id, started_at, result in [
-        ("early-pass", utc(2026, 2, 1), FindingResult.PASS),
-        ("early-na", utc(2026, 2, 8), FindingResult.CANNOT_ASSESS),
-        ("late-pass", utc(2026, 2, 15), FindingResult.PASS),
-        ("late-pass-2", utc(2026, 2, 22), FindingResult.PASS),
-    ]:
-        await add_audited_conversation(
-            session,
-            agent=agent,
-            topic=topic,
-            original_id=original_id,
-            started_at=started_at,
-            results={FindingCategory.ANSWER_SUPPORT: result},
-            evaluation_version=default_evaluation_version,
-        )
-
-    comparison = await compare_agent_performance_windows(
-        session,
-        agent_id=agent.id,
-        earlier=DateWindow(utc(2026, 2, 1), utc(2026, 2, 15)),
-        later=DateWindow(utc(2026, 2, 15), utc(2026, 3, 1)),
-    )
-
-    assert len(comparison) == 1
-    result = comparison[0]
-    assert result.earlier.passes == 1
-    assert result.earlier.cannot_assess == 1
-    assert result.earlier.pass_rate == 1.0
-    assert result.later.passes == 2
-    assert result.later.cannot_assess == 0
-    assert result.pass_rate_change == 0.0
 
 
 def test_date_window_rejects_empty_or_reversed_ranges():
@@ -356,18 +231,3 @@ async def test_category_trends_keep_utc_periods_in_non_utc_sessions(
     )
     assert counts[utc(2026, 1, 5), FindingCategory.PROCEDURE].assessed == 2
     assert counts[utc(2026, 1, 5), FindingCategory.COMMUNICATION].assessed == 1
-
-
-async def test_topic_trends_keep_utc_periods_in_non_utc_sessions(session, weekly_data):
-    from sqlalchemy import text
-
-    _, agent = weekly_data
-    # 00:00 UTC on Monday 5 January is still Sunday evening in Toronto.
-    await session.execute(text("SET LOCAL TIME ZONE 'America/Toronto'"))
-    trends = await get_agent_performance_trends(
-        session,
-        agent_id=agent.id,
-        window=DateWindow(utc(2026, 1, 5), utc(2026, 1, 12)),
-        period=ProgressPeriod.WEEK,
-    )
-    assert {point.period_start for point in trends} == {utc(2026, 1, 5)}

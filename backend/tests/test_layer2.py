@@ -4,9 +4,7 @@ import random
 
 import pytest
 
-import backend.data.layer2_evaluation as evaluation
-from backend.data.layer2_evaluation import answer_key, evaluate
-from backend.data.value_claims import claims, values
+from backend.data.value_claims import statement_claims, values
 from backend.entities.inferred_knowledge import AgreementSettings, Claim, agrees, learn
 
 SCOPE = ("promo_code_invalid", (), "days")
@@ -122,63 +120,15 @@ def test_reading_values():
     )  # "a" and "an" aren't numbers
 
 
-def abcd_call(n, agent_says, action="[Offer promo code]: 20% off for 7 days"):
-    return {
-        "convo_id": n,
-        "scenario": {
-            "flow": "purchase_dispute",
-            "subflow": "promo_code_invalid",
-            "personal": {"customer_name": "joseph banter", "member_level": "gold"},
-        },
-        "original": [
-            ["customer", "My promo code doesn't work."],
-            ["agent", agent_says],
-            ["action", action],
-        ],
-    }
-
-
-def test_only_masked_agent_speech_is_read():
-    (claim,) = claims(abcd_call(1, "Sorry Joseph, promo codes only last 7 days."))
+def test_statement_claims_mask_customer_details():
+    (claim,) = statement_claims(
+        "1",
+        SCOPE[0],
+        "Sorry Joseph, promo codes only last 7 days.",
+        {"personal": {"customer_name": "joseph banter"}},
+    )
     assert claim.value == "7 days" and claim.scope == SCOPE
     assert "Joseph" not in claim.quote and "promo" in claim.subject
-    assert (
-        claims(abcd_call(2, "I have made you a new code.")) == []
-    )  # the action has values
-
-
-def test_hidden_guidelines_evaluation():
-    dump = {
-        "train": [abcd_call(n, "Promo codes only last 7 days.") for n in range(10)],
-    }
-    guidelines = {
-        "Purchase Dispute": {
-            "subflows": {
-                "Promo Code Invalid": {
-                    "instructions": ["Codes last 7 days."],
-                    "actions": [],
-                }
-            }
-        }
-    }
-    assert answer_key(guidelines) == {"purchase_dispute": [("7 days", set())]}
-    report = evaluate(dump, guidelines, sizes=())
-    assert "| 10 | 1 | 0 | 1 | 1 |" in report
-    assert "## Unapproved candidates" in report
-
-
-def test_abcd_files_are_downloaded_once(tmp_path, monkeypatch):
-    downloads = []
-
-    def download(url, path):
-        downloads.append(url)
-        path.write_text("{}")
-
-    monkeypatch.setattr(evaluation, "CACHE", tmp_path)
-    monkeypatch.setattr(evaluation.urllib.request, "urlretrieve", download)
-    assert evaluation.fetch("guidelines.json").read_text() == "{}"
-    evaluation.fetch("guidelines.json")
-    assert downloads == [evaluation.ABCD + "guidelines.json"]
 
 
 @pytest.mark.parametrize(

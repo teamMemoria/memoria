@@ -4,12 +4,10 @@ from copy import deepcopy
 
 import httpx
 import pytest
-from ml.abcd import _source_metadata, prepare_dataset
 from sqlalchemy import select
 
 from backend.core.config import Settings
 from backend.frameworks.data_access.analysis import AnalysisService, parse_report
-from backend.frameworks.data_access.assessment_storage import import_prepared
 from backend.frameworks.data_access.database import (
     create_database_providers,
     with_scoring,
@@ -18,7 +16,6 @@ from backend.frameworks.database.models import (
     AnalysisRunStatus,
     Audit,
 )
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
 from backend.schemas.call_review import CallFinding
 from tests.database_seed import (
@@ -31,6 +28,8 @@ from tests.database_seed import (
     seed,
     sessions_for,
 )
+from tests.fixtures.abcd import prepared_evidence, seed_prepared_conversation
+from tests.fixtures.providers import create_fixture_providers
 from tests.test_analysis import NOW, category, conversation_citation, reference_citation
 
 
@@ -272,7 +271,10 @@ async def test_default_parser_rejects_scored_payload_without_configured_policy_v
     assert result.audit_id is None
 
 
-async def test_prepared_import_keeps_exact_evidence_and_ownership(session):
+@pytest.mark.parametrize(
+    "invalid_evidence", ["held-out-split", "extra-field", "different-stored-turn"]
+)
+async def test_analysis_rejects_invalid_stored_abcd_evidence(session, invalid_evidence):
     data = await scoring_data(session)
     record = {
         "convo_id": 7921,
@@ -281,32 +283,24 @@ async def test_prepared_import_keeps_exact_evidence_and_ownership(session):
             ["agent", "I can check the return options."],
         ],
     }
-    evidence = prepare_dataset(
-        {"train": [record], "dev": [], "test": []}, _source_metadata(), ("7921",)
+    evidence = prepared_evidence(record)
+    item = await seed_prepared_conversation(session, data.alex_agent, evidence)
+    if invalid_evidence == "held-out-split":
+        item.canonical_evidence = prepared_evidence(record, split="test")
+    elif invalid_evidence == "extra-field":
+        item.canonical_evidence = {**evidence, "answer_label": "do-not-use"}
+    else:
+        item.turns[0].text = "A different stored question."
+    await session.flush()
+
+    service = AnalysisService(
+        sessions_for(session), adapter=FakeScorer(), now=lambda: NOW
     )
-    item = await import_prepared(
-        session, data.northwind.id, data.alex_agent.id, evidence
-    )
-    assert item.canonical_evidence == evidence
-    assert (
-        await import_prepared(session, data.northwind.id, data.alex_agent.id, evidence)
-    ).id == item.id
-    for organization, agent in [
-        (data.harbor.id, data.alex_agent.id),
-        (data.northwind.id, data.sam_agent.id),
-    ]:
-        with pytest.raises(ValueError):
-            await import_prepared(session, organization, agent, evidence)
-    for change in (
-        lambda e: e["conversations"][0].update(split="test"),
-        lambda e: e.update(answer_label="do-not-use"),
-    ):
-        altered = deepcopy(evidence)
-        change(altered)
-        with pytest.raises(ValueError):
-            await import_prepared(
-                session, data.northwind.id, data.alex_agent.id, altered
-            )
+    started = await service.start(NORTHWIND, str(item.id), requested_by=MAYA)
+    result = await service.execute(started.run.id)
+    assert result.status is AnalysisRunStatus.FAILED
+    assert result.error_code == "invalid-canonical-evidence"
+    assert result.audit_id is None
 
 
 async def test_application_starts_without_importing_any_scoring_engine(monkeypatch):
