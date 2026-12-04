@@ -109,11 +109,36 @@ def test_narration_reuses_agent_and_manager_access(setup):
         assert result.headers["x-narration-type"] == "synthetic"
 
 
-def test_hosted_demo_reads_narration_from_its_archive_directory(setup):
+def test_archive_required_requests_cannot_use_regular_calls(setup):
+    client, *_ = setup
+    actor = {"X-Dev-User": ALEX}
+    url = "/api/agent/conversations"
+    assert client.get(url, headers=actor).status_code == 200
+    archive_header = {"X-Memoria-Archive": "required"}
+    for path in ("/health", "/api/demo/profiles", url):
+        response = client.get(path, headers={**actor, **archive_header})
+        assert response.status_code == 503
+        assert "MEMORIA_SIMULATION_FILE" in response.json()["detail"]
+    assert (
+        client.put(
+            "/api/agent/conversations/C1042/context",
+            json={"text": "note"},
+            headers={**actor, **archive_header},
+        ).status_code
+        == 503
+    )
+
+
+@pytest.mark.parametrize("public_demo", [False, True], ids=["local", "public"])
+def test_archived_demo_reads_and_narration(setup, monkeypatch, public_demo):
     client, path, params, _, identity, directory, call = setup
-    hosted_cache = directory / "narration"
-    hosted_cache.mkdir()
-    content = store(hosted_cache, identity, b"ID3-test-hosted-narration")
+    if public_demo:
+        cache = directory / "narration"
+    else:
+        cache = directory / "existing-clip-cache"
+        monkeypatch.setenv("MEMORIA_SIMULATION_NARRATION_DIR", str(cache))
+    cache.mkdir()
+    content = store(cache, identity, b"ID3-test-archive-narration")
     providers = client.app.state.providers
     call_id = call.id
     archive = write_archive(directory, call.model_copy(update={"date": None}))
@@ -122,10 +147,18 @@ def test_hosted_demo_reads_narration_from_its_archive_directory(setup):
         create_app(
             providers=providers,
             settings=Settings(
-                app_env="test", public_demo=True, demo_scorecard_file=archive
+                app_env="development" if not public_demo else "test",
+                public_demo=public_demo,
+                demo_scorecard_file=archive,
             ),
         )
     )
+    if not public_demo:
+        client.headers["X-Memoria-Archive"] = "required"
+        probe = client.get("/health")
+        assert probe.status_code == 200
+        assert probe.headers["X-Memoria-Archive"] == "active"
+
     response = client.get(
         f"/api/manager/conversations/{call_id}", headers={"X-Dev-User": MAYA}
     )

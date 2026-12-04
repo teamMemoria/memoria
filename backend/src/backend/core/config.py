@@ -40,6 +40,10 @@ class Settings(BaseSettings):
         default=None, validation_alias="MEMORIA_SIMULATION_FILE"
     )
 
+    demo_narration_directory: Path | None = Field(
+        default=None, validation_alias="MEMORIA_SIMULATION_NARRATION_DIR"
+    )
+
     layer2_template_pilot: bool = False
     layer2_luna_review: str | None = None
     layer2_luna_followup: str | None = None

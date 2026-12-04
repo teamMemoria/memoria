@@ -222,8 +222,9 @@ async def test_topic_timeline_uses_one_scoped_postgresql_snapshot(committed_sess
         assert all_calls["window"]["callCount"] == 13
 
 
+@pytest.mark.parametrize("public_demo", [False, True], ids=["local", "public"])
 async def test_archived_progress_uses_visible_call_dates_and_scores(
-    committed_sessions, tmp_path
+    committed_sessions, tmp_path, public_demo
 ):
     async with committed_sessions() as session:
         data = await seed(session)
@@ -266,9 +267,9 @@ async def test_archived_progress_uses_visible_call_dates_and_scores(
     archive.write_text(json.dumps(cards))
     app = create_app(
         settings=Settings(
-            app_env="test",
+            app_env="test" if public_demo else "development",
             database_url=TEST_DATABASE_URL,
-            public_demo=True,
+            public_demo=public_demo,
             demo_scorecard_file=archive,
         )
     )

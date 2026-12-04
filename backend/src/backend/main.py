@@ -69,10 +69,24 @@ def create_app(
     app = FastAPI(title="Call Assist", lifespan=lifespan)
     settings = settings or Settings()
     archive = (
-        DemoScorecards(settings.demo_scorecard_file)
-        if settings.public_demo and settings.demo_scorecard_file
+        DemoScorecards(settings.demo_scorecard_file, settings.demo_narration_directory)
+        if settings.demo_profile_selection_enabled and settings.demo_scorecard_file
         else None
     )
+
+    @app.middleware("http")
+    async def require_demo_archive(request: Request, call_next):
+        if request.headers.get("X-Memoria-Archive") != "required":
+            return await call_next(request)
+        if archive is None:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"detail": "Configure MEMORIA_SIMULATION_FILE on the backend"},
+            )
+        response = await call_next(request)
+        response.headers["X-Memoria-Archive"] = "active"
+        return response
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_cors_origins,
