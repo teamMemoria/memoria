@@ -93,7 +93,7 @@ def test_storage_rejects_inconsistent_midpoint_even_after_parsing(defect):
     )
     report = service.adapter.analyse(request)
     parsed = service.report_parser(request, report)
-    validate_payload(request, parsed, policy=service.percentage_policy)
+    validate_payload(request, parsed, policy=service.scoring_policy)
     scoring = report["categories"][0]["scoring"]
     if defect == "metric":
         scoring["score"] = 100
@@ -113,7 +113,7 @@ def test_storage_rejects_inconsistent_midpoint_even_after_parsing(defect):
     else:
         report["approval"] = {"status": "approved"}
     with pytest.raises(ReportRejectedError):
-        validate_payload(request, parsed, policy=service.percentage_policy)
+        validate_payload(request, parsed, policy=service.scoring_policy)
 
 
 def test_extension_refusal_requires_ordered_actions_and_a_linked_followup():

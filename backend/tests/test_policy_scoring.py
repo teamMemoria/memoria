@@ -98,7 +98,7 @@ def test_distinct_citation_ids_and_locally_calculated_midpoint(case):
     set_answer(entry, "completeness.direct_response", outcome="supported", turns=[1, 2])
     report = scorer.analyse(request)
     validate_payload(
-        request, scorer.parse(request, report), policy=service.percentage_policy
+        request, scorer.parse(request, report), policy=service.scoring_policy
     )
     target = check(report, "completeness.direct_response")
     assert target["earned"] == target["maximum"]
@@ -208,7 +208,7 @@ def test_publisher_policy_can_be_used_only_after_approval(case):
     set_answer(entry, rule, outcome="supported", references=["policy:7"])
     report = scorer.analyse(request)
     validate_payload(
-        request, scorer.parse(request, report), policy=service.percentage_policy
+        request, scorer.parse(request, report), policy=service.scoring_policy
     )
     assert check(report, rule)["outcome"] == "supported"
     assert check(report, rule)["citations"][-1]["reference_version"] == "review-11"
@@ -259,7 +259,7 @@ def test_independent_policy_review_can_verify_paraphrased_advice(case):
     )
     report = scorer.analyse(request)
     validate_payload(
-        request, scorer.parse(request, report), policy=service.percentage_policy
+        request, scorer.parse(request, report), policy=service.scoring_policy
     )
     result = check(report, "answer-support.facts")
     assert result["outcome"] == "supported"
@@ -280,7 +280,7 @@ def test_policy_review_cannot_score_from_an_unsupporting_reply(case, reply):
 
     report = scorer.analyse(request)
     validate_payload(
-        request, scorer.parse(request, report), policy=service.percentage_policy
+        request, scorer.parse(request, report), policy=service.scoring_policy
     )
     finding = check(report, proof["check"])
     assert finding["outcome"] == "unresolved"

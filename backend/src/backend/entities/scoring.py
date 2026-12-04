@@ -9,11 +9,6 @@ from backend.entities.assessments import (
     reject_report,
 )
 from backend.entities.checks import CheckOutcome
-from backend.entities.fulfilment import OUTCOME, VALUE, recorded_outcomes
-from backend.entities.refund_amount import (
-    REFUND_AMOUNT_CHECK,
-    subscription_refund_claims,
-)
 from backend.entities.score_policy import overall_for_form, overall_for_profile
 
 
@@ -67,42 +62,6 @@ def _validate_overall(request, overall, scores, coverage, *, enforce_policy, pro
         )
 
 
-def _recorded_refund_amount(check, name, events, cited_turns):
-    if (
-        name != "answer-support"
-        or check.rule_id != REFUND_AMOUNT_CHECK
-        or check.outcome != CheckOutcome.SUPPORTED
-    ):
-        return False
-    claims = subscription_refund_claims(list(events.values()))
-    if claims is None:
-        return False
-    _, quote, record = claims
-    cited_ids = {turn["turn_id"] for turn in cited_turns}
-    return record is not None and {quote["turn_id"], record["turn_id"]} <= cited_ids
-
-
-def _verified_fulfilment(check, name, profile, events, cited_turns):
-    if (
-        name != "answer-support"
-        or profile is None
-        or check.rule_id not in {OUTCOME, VALUE}
-    ):
-        return False
-    cited_ids = {turn["turn_id"] for turn in cited_turns}
-    for request in cited_turns:
-        proof = recorded_outcomes(list(events.values()), profile.id, request).get(
-            check.rule_id
-        )
-        if (
-            proof
-            and proof.outcome == check.outcome
-            and {turn["turn_id"] for turn in proof.turns} <= cited_ids
-        ):
-            return True
-    return False
-
-
 def validate_scoring(request, parsed, categories, overall, *, policy=None):
     """Storage invariants after an injected, approval-aware policy parser.
 
@@ -151,6 +110,9 @@ def validate_scoring(request, parsed, categories, overall, *, policy=None):
     )
     events = {e["turn_id"]: e for e in request.conversation["events"]}
     references = {r["id"]: r for r in request.references}
+    profile = parsed.weight_profile
+    profile_id = profile.id if profile is not None else None
+    recorded_evidence = policy.recorded_evidence if policy is not None else None
     scores, covered = {}, {}
     for row in rows:
         name = row["category"]
@@ -176,21 +138,15 @@ def validate_scoring(request, parsed, categories, overall, *, policy=None):
                     "Every pass, breach and inapplicability needs evidence",
                 )
             if check.outcome in (CheckOutcome.SUPPORTED, CheckOutcome.BREACH):
-                if check.rule_id == REFUND_AMOUNT_CHECK:
-                    require(
-                        parsed.weight_profile is not None
-                        and _recorded_refund_amount(check, name, events, cited_turns),
-                        "The quoted refund amount needs its matching recorded action",
-                    )
-                else:
-                    require(
-                        "reference" in kinds
-                        or name in ("completeness", "communication-style")
-                        or _verified_fulfilment(
-                            check, name, parsed.weight_profile, events, cited_turns
-                        ),
-                        "Policy-dependent conclusions require eligible reference evidence",
-                    )
+                recorded = recorded_evidence is not None and recorded_evidence(
+                    name, check.rule_id, check.outcome, profile_id, events, cited_turns
+                )
+                require(
+                    "reference" in kinds
+                    or name in ("completeness", "communication-style")
+                    or recorded,
+                    "Policy-dependent conclusions require eligible reference evidence",
+                )
                 if name == "completeness":
                     speakers = {e["speaker"] for e in cited_turns}
                     require(

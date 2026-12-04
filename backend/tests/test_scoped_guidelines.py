@@ -86,7 +86,7 @@ def test_scoped_waiver_needs_approved_reference_and_full_citation_chain():
     def assert_policy_unresolved():
         report = service.adapter.analyse(request)
         parsed = service.report_parser(request, report)
-        validate_payload(request, parsed, policy=service.percentage_policy)
+        validate_payload(request, parsed, policy=service.scoring_policy)
         categories = {row["category"]: row["scoring"] for row in report["categories"]}
         assert categories["procedure"]["coverage"] == 0
         assert categories["answer-support"]["coverage"] == 0
@@ -98,7 +98,7 @@ def test_scoped_waiver_needs_approved_reference_and_full_citation_chain():
     reference["draft_conversation_ids"] = ["other"]
     report = service.adapter.analyse(request)
     parsed = service.report_parser(request, report)
-    validate_payload(request, parsed, policy=service.percentage_policy)
+    validate_payload(request, parsed, policy=service.scoring_policy)
     procedure = next(
         c["scoring"] for c in report["categories"] if c["category"] == "procedure"
     )
