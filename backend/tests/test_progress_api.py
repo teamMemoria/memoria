@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from backend.core.config import Settings
 from backend.entities.progress import DateRange, ProgressPeriod
 from backend.errors import ProviderUnavailableError
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
 from backend.schemas.progress import AgentProgress
+from tests.fixtures.providers import create_fixture_providers
 
 ALEX = {"X-Dev-User": "agent-alex-morgan"}
 MAYA = {"X-Dev-User": "manager-maya-chen"}

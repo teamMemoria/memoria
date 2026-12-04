@@ -5,10 +5,10 @@ from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
 from backend.errors import ProviderUnavailableError
-from backend.frameworks.fixtures.data import KNOWLEDGE, NORTHWIND
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
 from backend.schemas import KnowledgeEntry
+from tests.fixtures.data import KNOWLEDGE, NORTHWIND
+from tests.fixtures.providers import create_fixture_providers
 
 URL = "/api/agent/knowledge"
 ALEX = "agent-alex-morgan"

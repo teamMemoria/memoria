@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 
-from backend.frameworks.fixtures.data import CALLS, CONVERSATIONS, KNOWLEDGE, VIEWERS
 from backend.interface_adapters.ports import Providers
 from backend.schemas import (
     CallReview,
@@ -9,6 +8,8 @@ from backend.schemas import (
     KnowledgeEntry,
     Viewer,
 )
+from tests.fixtures.data import CALLS, CONVERSATIONS, KNOWLEDGE, VIEWERS
+from tests.fixtures.identities import DEV_IDENTITIES
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,16 @@ def load_fixture_data() -> FixtureData:
 
 
 # Each method returns copies so a caller can never change the shared fixtures.
+
+
+class FixtureIdentityProvider:
+    """Look up a fixed identity for tests."""
+
+    async def resolve(self, subject, organization_id=None):
+        user = DEV_IDENTITIES.get(subject)
+        if user is None or organization_id not in (None, user.organization_id):
+            return None
+        return user
 
 
 class FixtureViewerProvider:
@@ -136,5 +147,6 @@ def create_fixture_providers(data: FixtureData | None = None) -> Providers:
         conversations=FixtureConversationProvider(data),
         calls=FixtureCallReviewProvider(data),
         knowledge=FixtureKnowledgeProvider(data),
+        identities=FixtureIdentityProvider(),
         demo_profiles=FixtureDemoProfileProvider(data),
     )

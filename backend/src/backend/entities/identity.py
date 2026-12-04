@@ -14,15 +14,6 @@ class Permission(StrEnum):
     KNOWLEDGE_APPROVE = "knowledge:approve"
 
 
-AGENT_PERMISSIONS = frozenset(
-    {Permission.CONVERSATIONS_READ_OWN, Permission.KNOWLEDGE_READ}
-)
-MANAGER_PERMISSIONS = frozenset({Permission.FEEDBACK_REVIEW, Permission.KNOWLEDGE_READ})
-KNOWLEDGE_APPROVER_PERMISSIONS = frozenset(
-    {Permission.KNOWLEDGE_APPROVE, Permission.KNOWLEDGE_READ}
-)
-
-
 @dataclass(frozen=True)
 class CurrentUser:
     user_id: str
@@ -65,19 +56,3 @@ def can_read_agent_record(
         and user.has(Permission.CONVERSATIONS_READ_OWN)
         and user.user_id == agent_id
     )
-
-
-# Fixed identities for local development and tests, until a login system exists.
-# They match the people in backend/frameworks/fixtures/data.py.
-DEV_IDENTITIES = {
-    identity.user_id: identity
-    for identity in [
-        CurrentUser("agent-alex-morgan", "org-northwind", AGENT_PERMISSIONS),
-        CurrentUser("agent-sam-rivera", "org-northwind", AGENT_PERMISSIONS),
-        CurrentUser("manager-maya-chen", "org-northwind", MANAGER_PERMISSIONS),
-        CurrentUser(
-            "approver-devon-park", "org-northwind", KNOWLEDGE_APPROVER_PERMISSIONS
-        ),
-        CurrentUser("agent-riley-chen", "org-harbor", AGENT_PERMISSIONS),
-    ]
-}

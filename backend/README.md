@@ -50,7 +50,5 @@ uv run pytest
 Database tests recreate `callassist_test` by default. Set `TEST_DATABASE_URL` to use another disposable local database.
 
 - **Index benchmark.** Point `DATABASE_URL` at a disposable migrated database ending in `_index_benchmark` and run `uv run python -m tests.query_plan_fixture`. The benchmark rolls back its synthetic rows.
-- **Human scoring.** Generate a blank worksheet with `uv run select-eval-set`. See the [evaluation guide](evaluation/README.md).
-- **Layer 2 experiment.** Run `uv run python -m backend.data.layer2_evaluation` to compare inferred candidates against the ABCD guidelines. The first run downloads the pinned dataset into `.abcd/`, and the report goes to `results/layer2-candidates.md`.
 
 See the [API contracts](docs/api-contracts.md) for endpoints, access rules, and response formats.

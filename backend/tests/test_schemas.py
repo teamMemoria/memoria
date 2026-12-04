@@ -3,8 +3,8 @@ import copy
 import pytest
 from pydantic import ValidationError
 
-from backend.frameworks.fixtures.data import CALLS, CONVERSATIONS, NORTHWIND
 from backend.schemas import CallReview, Conversation, KnowledgeEntry
+from tests.fixtures.data import CALLS, CONVERSATIONS, NORTHWIND
 
 
 def c1042():
