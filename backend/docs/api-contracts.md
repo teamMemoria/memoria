@@ -1,7 +1,7 @@
-# Agent-facing API contracts
+# API contracts
 
-Response formats for the agent screens. Every schema mirrors a frontend type field-for-field,
-so the frontend's development providers can be swapped for HTTP calls without changing the UI.
+The Agent and Manager workspaces use these JSON contracts. Run the [local API](../README.md#run-the-api-locally)
+and open [/docs](http://localhost:8000/docs) for the generated OpenAPI reference.
 
 | Backend schema (`backend.schemas`) | Frontend type |
 |---|---|
@@ -14,10 +14,10 @@ JSON uses camelCase (`agentId`, `evidenceTurnNumbers`); Python uses snake_case. 
 
 ## Result values
 
-Automated audit results are exactly `meets-criteria`, `needs-review` and `cannot-assess`.
-The conversation list adds `processing` for calls that have no result yet.
-Human review status (`feedback-ready`, `review-requested`, `review-complete`) is a separate field and
-is always `null` while a call is processing.
+Automated audit results are `meets-criteria`, `needs-review` and `cannot-assess`.
+The conversation list also accepts `processing` and `unavailable`. Human review
+status (`feedback-ready`, `review-requested`, `review-complete`) is a separate field.
+It is `null` for calls marked `processing` or `unavailable`.
 
 ## Validation rules
 
@@ -33,79 +33,36 @@ is always `null` while a call is processing.
 
 ## Identity and permissions
 
-Every route except `/health` reads the requester from `get_current_user`
-(`backend/src/backend/frameworks/http/auth.py`), which returns a `CurrentUser` with a user ID,
-organization ID and set of permissions.
+Workspace routes resolve the user through `get_current_user`. In development
+and test mode, `X-Dev-User` identifies the user to the configured identity
+provider. Runtime resolves that ID against database membership. Tests can
+inject providers with synthetic identities.
 
-There is no login system yet. When `MEMORIA_APP_ENV` is `development` or `test`, the requester
-is one of the fixed identities in `backend/src/backend/entities/identity.py`, named in the `X-Dev-User`
-header:
+`MEMORIA_APP_ENV` defaults to `production`. Workspace requests receive `401`
+unless `MEMORIA_PUBLIC_DEMO=true` enables profile selection. The public demo
+accepts only seeded IDs in `demo_profiles.toml`. Visitors can choose any listed
+profile. See [deployment](../../docs/deployment.md) for the hosted settings.
 
-| `X-Dev-User` | Organization | Permissions |
-|---|---|---|
-| `agent-alex-morgan` | `org-northwind` | `conversations:read-own`, `knowledge:read` |
-| `agent-sam-rivera` | `org-northwind` | `conversations:read-own`, `knowledge:read` |
-| `manager-maya-chen` | `org-northwind` | `feedback:review`, `knowledge:read` |
-| `approver-devon-park` | `org-northwind` | `knowledge:approve`, `knowledge:read` |
-| `agent-riley-chen` | `org-harbor` | `conversations:read-own`, `knowledge:read` |
+The server gets permissions and organization membership from the identity
+provider. `X-Organization` selects a slug from the user's existing memberships.
+A user with multiple memberships must select one to use the workspace.
 
-`MEMORIA_APP_ENV` defaults to `production`, where the header is ignored and every
-request gets `401` unless `MEMORIA_PUBLIC_DEMO=true` explicitly enables the
-seeded-profile demo. In that mode, only IDs listed in `demo_profiles.toml` are
-accepted, and stored membership and route permissions still control access.
-See [deployment](../../docs/deployment.md) for the hosted demo settings.
+| Membership | Permissions |
+|---|---|
+| Agent | `conversations:read-own`, `knowledge:read` |
+| Manager | `feedback:review`, `knowledge:approve`, `knowledge:read` |
 
-### How an identity enters the request context
+Feedback review and knowledge approval are separate permissions. An Agent's
+`OrganizationMembership.agent_id` controls which calls they can read in the
+selected organization. A Manager's review queue is scoped to that organization.
 
-1. **Identity selection** decides *who* is asking. A future login system will verify the user and hand
-   the backend their user ID. In development and test, `X-Dev-User` names a development identity.
-   In the explicitly public seeded-profile demo, it names one of the listed demo profiles. This
-   demo selection is not authentication; any visitor can select a listed profile.
-2. **Authorization** decides *what they may do*, and always comes from the server. `get_current_user`
-   passes the user ID to the identity provider (`Providers.identities`), which returns the
-   `CurrentUser`:
-   - At runtime it is built from the user's stored `OrganizationMembership`:
-     `organization_id` is the organization's `slug`, and permissions come from
-     `permissions_for_membership` in `backend/src/backend/entities/identity.py`. Tests can inject
-     fixture providers explicitly.
+| Public route | Response |
+|---|---|
+| `GET /health` | `200` `{"status":"ok"}` |
+| `GET /ready` | `200` `{"status":"ready"}` when the database responds, otherwise `503` |
+| `GET /api/demo/profiles` | [Demo profiles](#demo-entry-screen) when profile selection is enabled, otherwise `404` |
 
-   | Membership | Permissions |
-   |---|---|
-   | role `agent` | `conversations:read-own`, `knowledge:read` |
-   | `can_review_feedback` | adds `feedback:review` |
-   | `can_approve_knowledge` | adds `knowledge:approve` |
-
-   Today both capabilities belong to the `manager` role, so a stored Manager can do both. They map
-   to separate permissions, so splitting the role later needs no change here.
-3. **Ownership** of calls goes through `OrganizationMembership.agent_id`, the link from a person to
-   the agent record (`agents` row) in the source data. An agent sees only conversations whose
-   `agent_id` matches their link, in their own organization. An agent with no link sees no calls.
-
-Choosing a role in the frontend is a display choice, not authentication: the backend never reads a
-role, organization or permission from the request. A user who belongs to several organizations
-picks one with the `X-Organization` header (an organization slug); it only selects among memberships
-they already hold, and without it such a user gets `401`.
-
-To run on the database:
-
-```bash
-MEMORIA_APP_ENV=development .venv/bin/uvicorn backend.main:app --reload
-```
-To run locally:
-
-```bash
-MEMORIA_APP_ENV=development .venv/bin/uvicorn backend.main:app --reload
-curl -H "X-Dev-User: agent-alex-morgan" localhost:8000/api/viewer
-```
-
-`feedback:review` (Managers) and `knowledge:approve` (Knowledge Approvers) are deliberately separate.
-Routes protect themselves with `Depends(require_permission(Permission.X))`, and agent-owned records
-are checked with `can_read_agent_record(user, organization_id, agent_id)`.
-
-## Proposed routes
-
-All five are implemented: `/api/viewer` (#71), conversations (#72), call detail (#73) and knowledge (#74). The agent is always the authenticated requester (#71),
-never an ID taken from the URL or query string.
+## Viewer and Agent routes
 
 | Method and path | Response | Frontend interface |
 |---|---|---|
@@ -117,11 +74,12 @@ never an ID taken from the URL or query string.
 
 ### Errors
 
-Error bodies use FastAPI's default shape: `{"detail": "..."}`.
+HTTP errors use `{"detail": "..."}`. FastAPI request validation errors use a list
+of field errors in `detail`.
 
 | Status | When |
 |---|---|
-| `401` | No identity on the request |
+| `401` | Missing or unknown identity, or profile selection is disabled |
 | `403` | Identity lacks the permission for this route |
 | `404` | Record does not exist **or** is not visible to the requester (same response, so existence is not leaked) |
 | `503` | The provider raised `ProviderUnavailableError` |
@@ -132,7 +90,7 @@ An empty list is a `200` with `[]`, not an error.
 
 Requires `conversations:read-own`. Returns only the requester's conversations in their own
 organization, newest first. `automatedResult` and `reviewStatus` are independent fields:
-a processing call has `automatedResult: "processing"` and `reviewStatus: null`.
+calls marked `processing` or `unavailable` have `reviewStatus: null`.
 `date` holds the recorded call date when available. `syntheticDate` is an optional UTC
 calendar date from the generated timeline. My Conversations shows `date` when present and
 otherwise displays `syntheticDate`.
@@ -148,11 +106,13 @@ otherwise displays `syntheticDate`.
 
 Requires `conversations:read-own`. Returns the `CallReview` for one of the requester's own calls.
 
-- **Ready:** four criteria (one per category), findings with suggestions, transcript turns and references.
-- **Processing:** `status: "processing"` with empty `criteria` and `findings` and no `decision`.
+- **Ready.** Four criteria, findings with suggestions, transcript turns and references.
+- **Partial.** A saved partial assessment can expose the category results that completed.
+- **Unavailable.** A conversation without a saved assessment can still return its transcript.
+- **Processing.** The contract accepts `status: "processing"` with empty criteria and findings.
 - **Missing transcript:** `transcript: null`; criteria are `cannot-assess` with no evidence.
-- **Partial transcript:** `transcript.complete: false` with an `unavailableReason`; criteria that
-  depend on the missing part are `cannot-assess`.
+- **Partial transcript.** `transcript.complete: false` indicates incomplete coverage.
+  `unavailableReason` can explain a limitation when a reason is available.
 - **Turn numbers** are the originals, gaps included, and every evidence number points at a turn in
   this call's transcript.
 - **References** are the versions the call was assessed against. A reference that has since become
@@ -257,7 +217,7 @@ assigned to. The frontend's `canReadKnowledge` check still passes.
 }
 ```
 
-The full records are in `backend/src/backend/frameworks/fixtures/data.py`.
+See the [backend test fixtures](../tests/fixtures/data.py) for the full example records.
 
 ## Agent context and review requests
 
@@ -272,10 +232,10 @@ that is not the requester's gets `404`. They need the database: with fixtures th
 - **Saving context never requests a review.** The note is stored in `agent_contexts`, one per call,
   and saving again replaces it. It can be saved while a call is still processing. Text is trimmed and
   must be 1–4000 characters; anything else is `422`.
-- **One review request per finding.** A request is a `FeedbackFlag` row; the automated finding is not
-  touched. Asking again for the same finding returns the existing request with `200` and changes
-  nothing, even with a different reason. The flag stores a copy of the agent's context as it was at
-  that moment, so the Manager sees what the agent had written when they asked.
+- **One open review request per finding.** While a request is open, another submission
+  returns the existing request with `200` and preserves its reason and context. A new request
+  can be made after the previous one is resolved. Each request stores the Agent's context at
+  submission time, and the automated finding is preserved.
 - **Only findings shown in the call view can be flagged**, that is the `findings[].id` values of a
   ready call. Anything else is `404` `Finding not found`.
 - A failed save is a `503`, never a success.
@@ -297,8 +257,8 @@ there is no team model yet, so the organization is the review scope. Another org
 | `GET /api/manager/conversations/{conversationId}` | `FindingReviewDetail` `{call, canDecide}`: findings, evidence turns, `agentContext`, `reviewRequest`, `decision` |
 | `POST /api/manager/conversations/{conversationId}/findings/{findingId}/decision` | `201` `ManagerDecision`, `200` if the identical decision is already stored, `409` if a different one is |
 
-- **Filters.** `status` is `all` (the default), `feedback-ready`, `review-requested`, `review-complete` or
-  `processing`, as in the frontend status menu. `q` searches the call ID, topic, agent name, request reason
+- **Filters.** `status` is `all` (the default), `feedback-ready`, `review-requested`, `review-complete`,
+  `processing` or `unavailable`. `q` searches the call ID, topic, agent name, request reason
   and finding title, case-insensitively. Results are newest request first, then newest call.
 - **Decision body.** `{"outcome": "confirmed" | "corrected" | "dismissed" | "cannot-assess", "reason", "feedback", "reviewedResult"?}`.
   `reason` and `feedback` are required and must not be blank (`422` otherwise).
@@ -371,7 +331,7 @@ the four `criteria`. Each criterion returns `id`, `title`, `counts`, `assessed`,
 `passRate` is a fraction in [0, 1] and is null when there are no assessed findings. Dated calls
 awaiting findings count toward call totals. The findings retain separate cannot-assess counts.
 
-In the hosted scorecard demo, the date-only timeline uses the same authorized archived calls
+In archive mode, the date-only timeline uses the same authorized archived calls
 as My Conversations. `metricBasis` is `"score"`. Each scored criterion includes `averageScore`
 (mean of the available stored scores, as a fraction in [0, 1]) and `scoredCalls`. Comparisons
 use `scoreChangePp` for score changes. Other workspaces use `metricBasis: "pass-rate"`.
@@ -385,6 +345,40 @@ Missing identity returns `401`, wrong role returns `403`, an inaccessible topic 
 membership returns `404`, invalid or missing timeline parameters return `422`, and unavailable
 storage returns `503`. A valid selection with zero calls returns `200` with empty daily totals.
 
+### Team Progress
+
+Both routes require `feedback:review` and use the Manager’s stored organization membership.
+
+| Method and path | Response |
+|---|---|
+| `GET /api/manager/progress/agents` | Array of `{id, name}` options for Agents in the organization. In archive mode, the list is limited to Agents with archived scorecards. |
+| `GET /api/manager/progress/timeline?from=2026-11-04&to=2026-12-01` | Daily results for the whole organization. Pass `agentId` from the Agent list to filter to one Agent. |
+
+The timeline takes inclusive `from` and `to` calendar dates and accepts up to 366 days.
+It returns `agentId` (null for the team), `dateBasis` (`"conversation"`), `period` (`"day"`),
+`metricBasis`, `window`, and `comparisons`. The window and comparison fields use the
+same shapes as My Progress. Team pass rates aggregate findings across the selected
+calls. In archive mode, the timeline uses authorized archived calls and
+returns `metricBasis: "score"`.
+
+A missing identity returns `401`, insufficient permission returns `403`, an unknown
+or out-of-scope Agent returns `404`, invalid timeline parameters return `422`, and
+unavailable storage returns `503`. A valid range with no calls returns empty daily totals.
+
+## Generated narration
+
+| Method and path | Required permission |
+|---|---|
+| `GET /api/agent/conversations/{conversationId}/turns/{number}/narration` | `conversations:read-own` and ownership of the call |
+| `GET /api/manager/conversations/{conversationId}/turns/{number}/narration` | `feedback:review` in the call's organization |
+
+Send `voice` and `text_sha256` as query parameters. The digest is the lowercase
+SHA-256 of the exact displayed turn text. The API checks the turn and speaker and
+serves a prepared `audio/mpeg` clip with `Cache-Control: private, no-store` and
+`X-Narration-Type: synthetic`. Unknown calls and missing or system-action turns
+return `404`. A stale digest returns `409`, an invalid voice or digest returns
+`422`, and a missing or invalid clip returns `503`.
+
 ## Knowledge drafts from the pipeline
 
 `backend/src/backend/frameworks/data_access/knowledge_import.py` stores the knowledge pipeline's output
@@ -394,18 +388,17 @@ with fixtures they answer `503`.
 
 | Method and path | Response |
 |---|---|
-| `POST /api/manager/knowledge/imports` | Runs the configured pipeline and stores its output: `{created, updated, unchanged, skipped, conflictsStored}` |
+| `POST /api/manager/knowledge/imports` | Runs the configured pipeline and returns `{created, updated, unchanged, skipped, conflictsStored, generation}` |
 | `GET /api/manager/knowledge/drafts?status=&q=&possibleConflicts=` | `KnowledgeDraft[]`, newest first |
 | `GET /api/manager/knowledge/drafts/counts` | `{total, draft, approved, rejected, withPossibleConflicts}` |
-| `GET /api/manager/knowledge/drafts/{draftId}` | `KnowledgeReviewDetail` `{entry, canDecide}` |
-| `POST /api/manager/knowledge/drafts/{draftId}/update/keep` | Keeps an automatic update. Takes `{version}`, returns the `KnowledgeDraft` |
-| `POST /api/manager/knowledge/drafts/{draftId}/update/revert` | Reverts an automatic update. Takes `{version}`, returns the `KnowledgeDraft` |
+| `GET /api/manager/knowledge/drafts/{draftId}` | `KnowledgeReviewDetail` `{entry, canDecide, canEdit}` |
 
 `KnowledgeDraft` matches `frontend/src/types/knowledge.ts`. It adds the pipeline evidence:
 `question`, `distinctConversationCount`, `duplicateOfId`, `possibleConflicts`, `existingMatches`,
-`mlVerification`, and the role, source key and source version of each passage. An approved draft
-that replaced an older answer also has `update` (`replacedDraftId`, `replacedTitle`,
-`replacedAnswer`, `callsChangedAt`, `support`, `total`) until a Manager keeps or reverts it.
+`mlVerification`, and the role, source key and source version of each passage.
+An approved draft that replaced an older answer also has an `update` notice
+until a Manager keeps or reverts it. The notice includes `replacedDraftId`,
+`replacedTitle`, `replacedAnswer`, `callsChangedAt`, `support`, and `total`.
 
 What an import guarantees, each covered by `tests/test_knowledge_import.py`:
 
@@ -416,23 +409,25 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
     - `release_checks.release_allowed` is `true`;
     - every draft is an untrusted `draft`.
   - New drafts are stored `pending`.
-  - The built-in ABCD pilot can automatically publish a promo code fact when at least 70% of at
-    least 10 distinct calls agree on it and it has no open conflict or duplicate. A matching
-    published guideline is recorded as the source when there is one, but isn't required. The
-    review records the counts and the Manager who ran the import. External pipeline adapters only
-    create pending drafts.
-  - Once one answer has 70% of a topic's calls, the pilot drafts only that answer. The other
-    answers become drafts, with conflicts between them, only when the calls are really split.
-  - The pilot only counts the calls since a topic's answer last changed, found with ADWIN (see
-    `docs/knowledge-updates.md`). A newer answer that wins that way replaces the approved one: the
-    old entry is withdrawn, its draft is rejected by the System, and a `knowledge_updates` row
-    flags the change for a Manager. Without a change, an import never publishes over a different
-    approved answer.
-  - Agreement only counts calls that gave one answer. A call that gave two counts for neither and
-    isn't in the total.
-  - Pending pilot drafts the pilot stops suggesting are rejected by the System with a note, unless
-    a Manager edited them. Like any draft only the System rejected, they come back if the calls
-    suggest them again.
+  - The built-in ABCD demo pilot can automatically publish a pending promo-code
+    fact at its consensus threshold, which defaults to at least 10 calls and
+    70% agreement. It skips candidates with an open conflict, duplicate,
+    disputed topic, or prior Manager edit or unapproval. The review records the
+    agreement count and the Manager who started the import. It also records
+    the source if the wording matches a configured guideline. External pipeline
+    adapters create pending drafts.
+  - At 70% agreement, the pilot drafts only the leading answer. When calls
+    are split and meet the conflict threshold, it can draft competing answers
+    and record conflicts between them.
+  - The pilot counts calls since the last detected answer change. Agreement only
+    counts calls that gave one answer. If a new answer reaches consensus after
+    a detected change, the importer withdraws the older answer, rejects its
+    draft as System, and records a `knowledge_updates` row for Manager review.
+    Without a detected change, a different approved answer blocks automatic
+    publication. See [automatic knowledge updates](../../docs/knowledge-updates.md).
+  - The System rejects pending pilot drafts the calls stop suggesting and records
+    a reason. Drafts edited by a Manager stay pending. Drafts rejected only by the
+    System can return when the calls suggest them again.
 - **Reviewed drafts are left alone.** A draft a reviewer has approved or rejected keeps its content
   when the pipeline sends it again.
 - **Evidence is checked and kept.**
@@ -452,11 +447,12 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
 - **Each import is the pipeline's complete current view.**
   - Group membership, duplicate links and matches to approved entries are reset for every pending
     pipeline draft, including drafts the new output no longer mentions, then set from the output.
-  - Conflicts the output no longer reports are removed. So are conflicts with a draft a reviewer
-    has rejected, since that answer can't block anything.
-  - Drafts themselves are never deleted, so earlier evidence stays available to reviewers. Closing
-    a pilot draft the calls stopped suggesting only changes its status.
-- **Bad values never become a 503 or a 500.**
+  - The importer skips conflicts involving rejected drafts. It removes open
+    conflicts the pipeline no longer reports, preserving resolved history and
+    conflicts on disputed topics.
+  - Drafts themselves are never deleted, so earlier evidence stays available to
+    reviewers. Closing a draft the calls stopped suggesting only changes its status.
+- **Validation and failures.**
   - A malformed draft (wrong types, over-long source keys or versions) is skipped and reported.
   - A wrongly typed section of the output refuses the whole import with `422`.
   - A pipeline that crashes is a `503` naming the error type.
@@ -468,6 +464,39 @@ What an import guarantees, each covered by `tests/test_knowledge_import.py`:
 
 No pipeline is configured by default, so the import route answers `503` until one is passed to
 `create_app(knowledge_import=KnowledgeImportService(sessions, adapter))` or enabled in the ABCD pilot.
+
+## Persistent knowledge decisions
+
+All writes need `knowledge:approve` and the current draft `version`. They
+return the updated `KnowledgeDraft`.
+
+| Method and path | Other request fields | What changes |
+|---|---|---|
+| `PUT /api/manager/knowledge/drafts/{draftId}/content` | `title`, `question`, `guidance` | Updates a pending draft and records the previous content. A content change clears the attached verification reference. |
+| `PUT /api/manager/knowledge/drafts/{draftId}/verification` | `title`, `url`, `quote` | Attaches the exact quote from an eligible independent guideline to a pending draft. Check `canAttachVerification` first. |
+| `POST /api/manager/knowledge/drafts/{draftId}/approve` | `verifiedReferenceUrl` or `authoredPolicyVersion` | Publishes a pending draft that passes the approval checks. |
+| `POST /api/manager/knowledge/drafts/{draftId}/reject` | Nonblank `reason` | Rejects a pending draft and records the reason. |
+| `POST /api/manager/knowledge/drafts/{draftId}/unapprove` | None | Withdraws an approved publication, retains its review history and returns the draft to pending. |
+| `POST /api/manager/knowledge/drafts/{draftId}/update/keep` | None | Accepts the automatic update and clears its review notice. |
+| `POST /api/manager/knowledge/drafts/{draftId}/update/revert` | None | Withdraws the new answer, rejects its draft as the Manager, and restores the older guidance. |
+
+For an independently verified draft, send the URL of the applicable stored or
+pinned reference as `verifiedReferenceUrl`. When an unmodified Layer 1
+catalogue policy supplies `authoredPolicyVersion`, send that version to approve
+it as Memoria guidance for future calls. Approval also checks for open conflicts
+and duplicate drafts. Rejecting a draft resolves its open conflicts, so the
+other draft can be approved if it meets the remaining checks. Conversation
+excerpts explain the origin of a draft. Independent references verify guidance.
+
+Keep and revert require an open automatic update on an approved draft. Review
+decisions record the reviewer and timestamp, with a verification URL or reason
+where applicable. Agents can see approved guidance within their assigned scope.
+Automated assessments remain separate from knowledge decisions.
+
+Missing permission returns `403`. A missing draft or a draft in another
+organization returns `404`. A stale version, incompatible status, or failed
+decision or verification check returns `409`. Invalid request fields return
+`422`.
 
 ## Post-call analysis
 
@@ -502,13 +531,14 @@ The run calls an `AnalysisAdapter` with an `AnalysisRequest` containing:
 - `criteria`: the active evaluation form version's criteria, with `evaluation_form_version` stored
   on the audit.
 
-The report is accepted only if `parse_report` finds `processing_status: "complete"`, the same
+A legacy report must pass `parse_report`, which checks `processing_status: "complete"`, the same
 `conversation_id` and `transcript_version`, all four categories completed, and every citation
 pointing at a supplied turn (with a matching quote) or a supplied reference version. A
 `needs-review` finding must cite at least one turn. Anything else fails the run with an error code
 (`report-<code>`, `invalid-citation`, `missing-evidence`, `evidence-mismatch`, `invalid-report`,
 `analysis-error`, `analysis-unavailable`, `no-evaluation-form`, `no-transcript`) and saves nothing.
-A failure is never stored as `cannot-assess`; the agent keeps seeing `processing`.
+The analysis status route records the failure. With no saved report, the call
+detail reports `unavailable`. A saved partial report can appear as `partial`.
 
 The audit model has one finding per category. When a report has several findings in one category,
 their explanations, suggestions and evidence turns are combined, and the first cited reference is
@@ -530,16 +560,17 @@ retry flag.
 `GET /api/demo/profiles` returns the `DemoProfile[]` the entry screen offers
 (`DemoProfilesApi.listProfiles`): `id`, `displayName`, `role` and
 `conversationCount` (imported conversations for an Agent, `null` for a Manager).
-It needs no identity, because choosing a profile is how the demo signs in, so it
-only exists where `X-Dev-User` is accepted (`MEMORIA_APP_ENV` development or
-test) and is a `404` everywhere else.
+It accepts requests without an identity in development or test mode and when
+`MEMORIA_PUBLIC_DEMO=true`. It returns `404` when profile selection is disabled
+or a demo profile provider is unavailable.
 
 The frontend then sends the chosen `id` as `X-Dev-User`. Access still comes from
 the stored membership: an Agent profile sees only the conversations linked to its
 agent record, whatever its display name.
 
-The profiles are the users created by `seed-demo-profiles` (IDs starting with
-`demo-`). Tests may inject fixture viewers.
+`seed-demo-profiles` creates the profiles. When `MEMORIA_SIMULATION_FILE` enables
+archived scorecards, the profile counts and conversation reads reflect that
+archive. Conversation writes and analysis requests return `405` in archive mode. The Knowledge Base still uses the regular backend routes.
 
 ## Providers
 
@@ -561,13 +592,12 @@ checks against database and fixture providers, so they cannot drift apart.
 | `ManagerReviewOutcome` `cannot_assess` | `cannot-assess` (others unchanged) |
 | `Turn.line_number` | `TranscriptTurn.number` and every evidence number, gaps kept |
 | `Finding.knowledge_entry` | a `references` entry; each approval creates a new entry row, so `version` is `review-<approving review id>` |
-| No audit yet | `status: "processing"`, `automatedResult: "processing"` |
+| No audit yet | `automatedResult: "unavailable"` and call detail `status: "unavailable"` or `"partial"` when a partial report is saved |
 | Flags with no Manager review / all reviewed / none | `review-requested` / `review-complete` / `feedback-ready` |
 
 Rules the mapping applies, each covered by a test:
 
-- System-action turns are not part of the frontend transcript, so they are left out of
-  `transcript` and of evidence numbers.
+- Recorded actions are included as `System action` turns and can be cited as evidence.
 - A category with no stored finding is `cannot-assess` with the explanation
   "No result was stored for this criterion."
 - A stored `needs_work` finding whose evidence is not in the transcript is shown as `cannot-assess`,
@@ -578,61 +608,22 @@ Rules the mapping applies, each covered by a test:
   `KnowledgeEntry.effectiveAt`, `owner`, `source` and `steps`. A conversation with no source date has
   `date: null` and is listed after the dated ones.
 
-## Gaps in the current frontend types
+## Frontend projections
 
-Documented here rather than filled with invented data. Each needs agreement with the frontend team.
+- `Viewer` contains the display role. The server resolves organization membership
+  and permissions on each workspace request.
+- `Conversation.date` and `CallReview.date` are date-only strings or `null`.
+  `CallReview.duration` and `TranscriptTurn.time` are nullable display strings.
+  `decision.decidedAt` is an ISO 8601 timestamp.
+- `CallReview.decision` shows the latest Manager decision. The database keeps
+  individual review requests and decisions.
+- The Manager analysis endpoint reports run failures and their error codes.
 
-1. **No organization or permissions on `Viewer`.** `role` is only `agent | manager`; there is no
-   Knowledge Approver. #71 keeps organization and permissions in the server-side user context;
-   the frontend may need a `permissions` field later.
-2. **No organization ID on any response.** Organization scoping happens on the server only.
-3. **`KnowledgeEntry.availableToAgentIds` exposes every assigned agent's ID.** Resolved on the server:
-   the knowledge routes and `CallReview.references` trim it to `[requesterId]`. The field could be
-   dropped from the frontend type entirely once the frontend stops relying on it.
-4. **No technical-failure state.** `CallReview.status` is only `ready | processing` and
-   `AutomatedResult` has no `failed`. A failed analysis run therefore still shows as `processing`
-   to the agent; the failure and its error code are visible to Managers in the analysis status
-   route. A `failed` value would let the frontend show it.
-5. **Preformatted strings.** `duration` and `TranscriptTurn.time` are display strings like `4:32`
-   with no defined format for calls over an hour.
-6. **Dates and durations can be unknown.** Source datasets do not always record a call date or length, so
-   `Conversation.date`, `CallReview.date` and `CallReview.duration` are nullable rather than guessed.
-   The frontend types still say `string`; `getAgentConversations` sorts with `localeCompare`, which
-   needs a null check before it reads database records.
-7. **Date formats are implicit.** `Conversation.date` and knowledge dates are `YYYY-MM-DD`;
-   `decision.decidedAt` is an ISO 8601 timestamp. No timezone is stated for date-only values.
-8. **One decision per call.** `CallReview.decision` holds a single Manager decision, with no history
-   and no link to which finding was reviewed.
-9. **A listed conversation can have no call record.** The list has no way to mark that the detail
-   is unavailable; the detail route returns `404` (fixture `C1046`).
-
-
-## Persistent knowledge decisions
-
-`POST /api/manager/knowledge/drafts/{draftId}/approve` accepts
-`{"version":"<current draft version>","verifiedReferenceUrl":"<stored authoritative URL>"}`.
-`POST /api/manager/knowledge/drafts/{draftId}/reject` accepts
-`{"version":"<current draft version>","reason":"<nonempty reason>"}`.
-Both require `knowledge:approve`, operate only on pending drafts in the current
-organization, and return the updated draft. Wrong permissions return 403;
-other-organization/missing drafts 404; stale versions or repeated decisions 409.
-Approval additionally requires the matching independent verification reference
-and no blocking conflict/duplicate. Rejecting a draft resolves its open conflicts,
-so when calls split between two answers, rejecting the wrong one lets the other
-be approved. Supporting Agent quotations do not verify a policy.
-
-Keeping or reverting an automatic update needs the same permission and the draft's
-current version, and only works while the update is open and the draft is approved
-(409 otherwise). Revert withdraws the new answer, rejects it as the Manager, and
-approves the answer it replaced again. Decisions record the reviewer and timestamp (plus URL/rejection reason).
-Approved entries are visible only to their assigned Agents; rejected/pending
-entries never enter Agent knowledge. Automated assessments remain separate.
+## Scorer-independent assessment composition
 
 Scored call responses add `assessmentVersion`, `overallScoring`, `requestLinks`
 and each criterion's `scoring` ledger (points, coverage, limitations, exact
 citations). An unavailable/failed assessment is not poor Agent performance.
-
-## Scorer-independent assessment composition
 
 The optional scoring fields above are a presentation/storage contract, not a
 rule-engine dependency. `AnalysisService.adapter` supplies generation and
@@ -642,8 +633,8 @@ contract and default unconfigured service remain intact.
 
 A scored parser returns `ParsedReport.assessment_report` using `assessment-v1`,
 with the request's conversation/transcript/evaluation-form versions and date.
-`assessment_storage.validate_payload` checks exact supplied citations, positive
-and negative evidence, finite points, coverage, completed denominators, active
+The assessment controller checks exact supplied citations, positive and negative
+evidence, finite points, coverage, completed denominators, active
 form weights and null human approvals before anything is saved. It does not
 choose obligations or replace the policy parser's eligibility/interpretation
 checks. Partial category failures retain independently valid results in the run;

@@ -6,7 +6,6 @@ from hashlib import sha256
 
 ABCD_COMMIT = "6b8700ce67c6b37b062dd7a60abc76d7ef832a97"
 ABCD_SHA256 = "005d425e890b30a1cdaf0d29d83b08bb7abf038d90fc4924a12e82228e587789"
-CONVERSATION_IDS = ("7921", "8570")
 MASKING_VERSION = "4"
 MIT_NOTICE = """MIT License
 
@@ -389,48 +388,6 @@ def prepare_conversation(
     return conversation
 
 
-def prepare_dataset(
-    dataset: dict, source: dict, conversation_ids: tuple[str, ...] = CONVERSATION_IDS
-) -> dict:
-    """Prepare parsed data after the caller verifies the pinned raw-byte checksum."""
-    _validate_source(source)
-    if (
-        not isinstance(dataset, dict)
-        or set(dataset) != {"train", "dev", "test"}
-        or any(not isinstance(records, list) for records in dataset.values())
-    ):
-        raise ValueError("ABCD input must preserve its train, dev and test lists.")
-    if (
-        not conversation_ids
-        or any(not isinstance(value, str) for value in conversation_ids)
-        or len(set(conversation_ids)) != len(conversation_ids)
-    ):
-        raise ValueError("Requested conversation IDs must be unique strings.")
-    found = {}
-    for split in ("train", "dev", "test"):
-        for index, record in enumerate(dataset[split]):
-            if not isinstance(record, dict):
-                raise TypeError(f"/{split}/{index}: record must be an object.")
-            identifier = str(record.get("convo_id"))
-            if identifier in conversation_ids:
-                if identifier in found:
-                    raise ValueError(
-                        "A requested conversation ID occurs more than once."
-                    )
-                found[identifier] = prepare_conversation(
-                    record, split=split, index=index
-                )
-    if set(found) != set(conversation_ids):
-        raise ValueError("One or more requested conversation IDs were not supplied.")
-    return {
-        "schema_version": 1,
-        "source": dict(source),
-        "masking_version": MASKING_VERSION,
-        "conversations": [found[identifier] for identifier in conversation_ids],
-        "licence": {"name": "MIT", "notice": MIT_NOTICE},
-    }
-
-
 def _validate_source(source):
     if not isinstance(source, dict) or source != _source_metadata():
         raise ValueError("ABCD source provenance is incomplete or unsupported.")
@@ -515,22 +472,3 @@ def validate_evidence(evidence: dict) -> None:
             previous = event["turn_id"]
         if conversation["transcript_version"] != transcript_version(conversation):
             raise ValueError("Transcript version does not match the masked evidence.")
-
-
-def conversation_passages(conversations: list[dict]) -> list[dict]:
-    return [
-        {
-            "id": f"{conversation['id']}:{event['turn_id']}",
-            "text": event["text"],
-            "citation": {
-                "kind": "conversation",
-                "conversation_id": conversation["id"],
-                "transcript_version": conversation["transcript_version"],
-                "turn_id": event["turn_id"],
-                "event_kind": event["kind"],
-                "quote": event["text"],
-            },
-        }
-        for conversation in conversations
-        for event in conversation["events"]
-    ]

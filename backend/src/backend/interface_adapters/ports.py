@@ -1,14 +1,14 @@
 """The interfaces the HTTP routes use to read and write data.
 
-There are two implementations: the database one in frameworks/data_access and
-the read-only fixtures in frameworks/fixtures. Routes only see these protocols.
+The app uses the PostgreSQL providers in ``frameworks.data_access``. Tests
+can supply in-memory providers through the same interfaces.
 """
 
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-from backend.entities.identity import DEV_IDENTITIES, CurrentUser
+from backend.entities.identity import CurrentUser
 from backend.entities.progress import DateRange, ProgressPeriod
 from backend.errors import (
     ConflictError,
@@ -59,16 +59,6 @@ class IdentityProvider(Protocol):
         user's own memberships when they belong to more than one organization.
         """
         ...
-
-
-class FixtureIdentityProvider:
-    """The fixed development identities in backend.entities.identity."""
-
-    async def resolve(self, subject, organization_id=None):
-        user = DEV_IDENTITIES.get(subject)
-        if user is None or organization_id not in (None, user.organization_id):
-            return None
-        return user
 
 
 @runtime_checkable
@@ -249,7 +239,7 @@ class Providers:
     conversations: ConversationProvider
     calls: CallReviewProvider
     knowledge: KnowledgeProvider
-    identities: IdentityProvider = field(default_factory=FixtureIdentityProvider)
+    identities: IdentityProvider
     # Writes need the database; with fixtures their routes answer 503.
     feedback: FeedbackProvider | None = None
     reviews: ReviewProvider | None = None

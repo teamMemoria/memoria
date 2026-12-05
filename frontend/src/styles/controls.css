@@ -26,16 +26,10 @@
   background: var(--color-canvas);
   color: var(--color-text);
 }
-.button--quiet {
-  background: transparent;
-  color: var(--color-link);
-}
-.button--secondary:hover:not(:disabled),
-.button--quiet:hover:not(:disabled) {
+.button--secondary:hover:not(:disabled) {
   background: #f2f5fb;
 }
-.button--secondary:active:not(:disabled),
-.button--quiet:active:not(:disabled) {
+.button--secondary:active:not(:disabled) {
   background: #e5ebf8;
 }
 .button:disabled:not([aria-busy='true']) {

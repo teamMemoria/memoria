@@ -1,9 +1,7 @@
 """Read the values agents state in ABCD calls, for Layer 2.
 
-Only agent speech is used. ABCD's recorded actions ("[Pull up Account]") are
-skipped: they mirror the guidelines, so learning from them would be reading
-the answer key. Each value is read from the original sentence, and the
-sentence is kept with customer details masked.
+Draft generation passes in Agent speech. The parser extracts values from the
+original statements and masks customer details in the resulting quotes.
 """
 
 import re
@@ -78,16 +76,3 @@ def statement_claims(call_id: str, category: str, text: str, scenario=None):
                 subject(masked),
                 masked,
             )
-
-
-def claims(record: dict) -> list[Claim]:
-    """Claims from Agent speech in an ABCD v1.1 record."""
-    scenario = record["scenario"]
-    return [
-        claim
-        for speaker, text in record["original"]
-        if speaker == "agent"
-        for claim in statement_claims(
-            str(record["convo_id"]), scenario["subflow"], text, scenario
-        )
-    ]

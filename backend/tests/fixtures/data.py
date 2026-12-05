@@ -1,4 +1,4 @@
-"""Fictional fixture records for local development and tests.
+"""Fictional API records for backend tests.
 
 Written in the same camelCase JSON the API returns, so they read like real
 responses. IDs that also appear in the frontend's development data (Alex Morgan,

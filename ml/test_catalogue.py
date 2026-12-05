@@ -87,6 +87,21 @@ def test_catalogue_rejects_invalid_weights(templates, invalid):
         catalogue(common, categories)
 
 
+def test_corrected_evidence_prose_preserves_saved_review_version(templates):
+    common, categories = templates
+    version = catalogue(common, categories)["version"]
+    assert (
+        version
+        == "sha256:f9f45468a54f506352db69345df9521f1774e014718f16c51f97429ae1ace908"
+    )
+
+    templates_by_rule = common["check_templates"]
+    templates_by_rule["procedure.actions"]["question"] += (
+        " Confirm the recorded action."
+    )
+    assert catalogue(common, categories)["version"] != version
+
+
 def test_changing_weights_preserves_transcript_review_version(templates):
     common, categories = templates
     before = catalogue(common, categories)["version"]

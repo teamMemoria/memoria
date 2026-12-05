@@ -13,15 +13,15 @@ from backend.core.config import Settings
 from backend.data.seed_progress_demo import AGENT_ID, DATASET, seed_progress_demo
 from backend.entities.results import FindingResult
 from backend.frameworks.database.models import Conversation, Finding, Topic
-from backend.frameworks.fixtures.data import NORTHWIND
-from backend.frameworks.fixtures.providers import (
-    create_fixture_providers,
-    load_fixture_data,
-)
 from backend.main import create_app
 from backend.use_cases.progress import AgentProgressInteractor
 from tests.conftest import TEST_DATABASE_URL
 from tests.database_seed import ALEX, MAYA, RILEY, SAM, seed
+from tests.fixtures.data import NORTHWIND
+from tests.fixtures.providers import (
+    create_fixture_providers,
+    load_fixture_data,
+)
 from tests.test_narration import write_archive
 
 TOPICS = "/api/agent/progress/topics"

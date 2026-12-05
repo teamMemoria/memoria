@@ -1,5 +1,4 @@
 import pytest
-from ml.citations import validate_citations
 from ml.metrics.resolution_claims import recorded_resolution_claims
 
 
@@ -33,7 +32,17 @@ def test_recorded_completion_links_an_exact_refund_assertion(amount, expected):
     issued, value = recorded_resolution_claims(source)
     assert issued["outcome"] == "supported"
     assert value["outcome"] == expected
-    assert validate_citations(value["citations"], [source], []) == []
+    assert value["citations"] == [
+        {
+            "kind": "conversation",
+            "conversation_id": source["id"],
+            "transcript_version": source["transcript_version"],
+            "turn_id": event["turn_id"],
+            "event_kind": event["kind"],
+            "quote": event["text"],
+        }
+        for event in source["events"][2:]
+    ]
 
 
 def test_cancellation_record_corroborates_only_the_completed_clause():

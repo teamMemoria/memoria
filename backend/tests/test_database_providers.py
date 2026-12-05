@@ -13,9 +13,7 @@ from backend.frameworks.data_access.database import (
     create_database_providers,
 )
 from backend.frameworks.database.models import OrganizationMembership, User, UserRole
-from backend.frameworks.fixtures.data import KNOWLEDGE
-from backend.frameworks.fixtures.providers import create_fixture_providers
-from backend.interface_adapters.ports import FixtureIdentityProvider, Providers
+from backend.interface_adapters.ports import Providers
 from backend.main import create_app
 from tests.database_seed import (
     ALEX,
@@ -28,6 +26,8 @@ from tests.database_seed import (
     seed,
     sessions_for,
 )
+from tests.fixtures.data import KNOWLEDGE
+from tests.fixtures.providers import FixtureIdentityProvider, create_fixture_providers
 
 # --- the same behaviour from both providers -----------------------------------------
 

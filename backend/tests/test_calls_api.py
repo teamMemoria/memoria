@@ -5,10 +5,10 @@ from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
 from backend.errors import ProviderUnavailableError
-from backend.frameworks.fixtures.data import CALLS, NORTHWIND
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.main import create_app
 from backend.schemas import CallReview
+from tests.fixtures.data import CALLS, NORTHWIND
+from tests.fixtures.providers import create_fixture_providers
 
 ALEX = "agent-alex-morgan"
 SAM = "agent-sam-rivera"

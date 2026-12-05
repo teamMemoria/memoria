@@ -7,15 +7,15 @@ from fastapi.testclient import TestClient
 
 from backend.core.config import Settings
 from backend.entities.identity import (
-    DEV_IDENTITIES,
     CurrentUser,
     Permission,
     can_read_agent_record,
 )
 from backend.errors import ProviderUnavailableError
-from backend.frameworks.fixtures.providers import create_fixture_providers
 from backend.frameworks.http.auth import require_permission
 from backend.main import create_app
+from tests.fixtures.identities import DEV_IDENTITIES
+from tests.fixtures.providers import create_fixture_providers
 
 ALEX = "agent-alex-morgan"
 SAM = "agent-sam-rivera"
@@ -185,10 +185,7 @@ class _BrokenViewers:
 
 
 def _with_viewers(viewers):
-    fixtures = create_fixture_providers()
-    return type(fixtures)(
-        viewers, fixtures.conversations, fixtures.calls, fixtures.knowledge
-    )
+    return replace(create_fixture_providers(), viewers=viewers)
 
 
 def test_viewer_without_profile_is_not_found():
