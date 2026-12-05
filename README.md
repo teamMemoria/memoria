@@ -112,7 +112,8 @@ backend/
 ml/                        Assessment rules, templates, evidence, and evaluation
 docs/                      Architecture and deployment documentation
 docker-compose.yml         Local database, demo setup, and API
-netlify.toml               Frontend hosting configuration
+frontend/vercel.json       Vercel routes
+netlify.toml               Legacy Netlify build configuration
 ```
 
 Core dependencies point toward business rules and use cases. External adapters implement the required boundaries, and `main.py` supplies concrete implementations. Frontend features separate interaction controllers and presentation calculations from React views where applicable.
