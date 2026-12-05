@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
-from backend.entities.refund_amount import REFUND_RECORD
+from backend.interface_adapters.abcd.refund_amount import REFUND_RECORD
 
 OUTCOME = "answer-support.recorded_outcomes"
 VALUE = "answer-support.values"

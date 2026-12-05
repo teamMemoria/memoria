@@ -1,7 +1,9 @@
+from dataclasses import replace
+
 import pytest
 
 from backend.entities.assessments import ReportRejectedError
-from backend.entities.fulfilment import OUTCOME, VALUE, recorded_outcomes
+from backend.interface_adapters.abcd.fulfilment import OUTCOME, VALUE, recorded_outcomes
 from backend.interface_adapters.controllers.assessments import validate_payload
 from tests.scoring_fixtures import events
 from tests.test_split_evidence import approved_return, report, scoring
@@ -33,7 +35,14 @@ def test_refund_record_can_verify_completion_separately_from_the_amount(
         if c["kind"] != "conversation" or c["turn_id"] != 3
     ]
     with pytest.raises(ReportRejectedError, match="reference evidence"):
-        validate_payload(req, parsed, policy=service.percentage_policy)
+        validate_payload(req, parsed, policy=service.scoring_policy)
+
+
+def test_recorded_fulfilment_needs_a_configured_evidence_policy():
+    _, req, parsed, service = report(REFUND)
+    policy = replace(service.scoring_policy, recorded_evidence=None)
+    with pytest.raises(ReportRejectedError, match="reference evidence"):
+        validate_payload(req, parsed, policy=policy)
 
 
 @pytest.mark.parametrize(
