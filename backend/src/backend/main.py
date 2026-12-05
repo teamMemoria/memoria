@@ -40,6 +40,7 @@ from backend.frameworks.narration import DEFAULT_CACHE
 from backend.interface_adapters.demo_profiles import SeededDemoProfiles
 from backend.interface_adapters.ports import Providers
 from backend.use_cases.assessment_runs import AssessmentRunsInteractor
+from backend.use_cases.knowledge import KnowledgeImportInputBoundary
 from backend.use_cases.progress import (
     AgentProgressInputBoundary,
     AgentProgressInteractor,
@@ -62,7 +63,7 @@ def create_app(
     providers: Providers | None = None,
     settings: Settings | None = None,
     analysis: AnalysisService | None = None,
-    knowledge_import: KnowledgeImportService | None = None,
+    knowledge_import: KnowledgeImportInputBoundary | None = None,
     agent_progress: AgentProgressInputBoundary | None = None,
     manager_progress: ManagerProgressInputBoundary | None = None,
 ) -> FastAPI:

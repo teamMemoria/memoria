@@ -75,6 +75,12 @@ class KnowledgeUpdateInteractor:
             await repository.keep()
 
 
+class KnowledgeImportInputBoundary(Protocol):
+    async def run(
+        self, organization_id: str, *, requested_by: str | None = None
+    ) -> ImportResult: ...
+
+
 class KnowledgeImportInteractor:
     def __init__(
         self, store: Callable[[str, dict], Awaitable[ImportResult]], run_pipeline
