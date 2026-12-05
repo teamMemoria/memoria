@@ -41,8 +41,6 @@ from backend.entities.assessments import (
     RetryRequiredError,
     UnconfiguredAnalysisAdapter,
     parse_report,
-    require_new_run,
-    reuse_active_run,
     transcript_version,
 )
 from backend.entities.policies import SOURCE_PREFIX
@@ -73,8 +71,14 @@ from backend.frameworks.database.models import (
     Speaker,
     Topic,
 )
-from backend.use_cases.assessment_runs import RunOutput, StartOutput
-from backend.use_cases.assessments import AssessmentInputBoundary, AssessmentInteractor
+from backend.use_cases.assessment_runs import (
+    AssessmentSaveError,
+    ExecuteAssessmentRun,
+    RunOutput,
+    StartOutput,
+    next_attempt,
+)
+from backend.use_cases.assessments import AssessmentInteractor
 
 logger = logging.getLogger(__name__)
 
@@ -170,33 +174,37 @@ class AnalysisService:
                 .order_by(AnalysisRun.attempt.desc())
                 .limit(1)
             )
+            has_audit = await session.scalar(
+                select(func.count())
+                .select_from(Audit)
+                .where(Audit.conversation_id == conversation_key)
+            )
+            timestamp = self.now()
+            attempt = next_attempt(
+                run_output(latest) if latest is not None else None,
+                has_audit=bool(has_audit),
+                now=timestamp,
+                stale_after=self.stale_after,
+                retry=retry,
+            )
+            if attempt is None:
+                assert latest is not None
+                return StartResult(latest, created=False)
             if latest is not None and latest.status in ACTIVE_RUN_STATUSES:
-                if reuse_active_run(True, self._is_stale(latest), retry):
-                    return StartResult(latest, created=False)
                 self._mark_failed(
                     latest,
                     "timed-out",
                     "The run did not finish and was replaced by a retry.",
                 )
                 await session.flush()
-            has_audit = await session.scalar(
-                select(func.count())
-                .select_from(Audit)
-                .where(Audit.conversation_id == conversation_key)
-            )
-            require_new_run(
-                has_audit=bool(has_audit),
-                failed=latest is not None and latest.status is AnalysisRunStatus.FAILED,
-                retry=retry,
-            )
 
             run = AnalysisRun(
                 organization_id=organization_key,
                 conversation_id=conversation_key,
                 status=AnalysisRunStatus.QUEUED,
-                attempt=(latest.attempt + 1) if latest else 1,
+                attempt=attempt,
                 requested_by=requested_by,
-                created_at=self.now(),
+                created_at=timestamp,
             )
             session.add(run)
             try:
@@ -214,9 +222,6 @@ class AnalysisService:
                     raise
                 return StartResult(active, created=False)
             return StartResult(run, created=True)
-
-    def _is_stale(self, run: AnalysisRun) -> bool:
-        return self.now() - (run.started_at or run.created_at) > self.stale_after
 
     def _mark_failed(self, run: AnalysisRun, code: str, message: str) -> None:
         run.status = AnalysisRunStatus.FAILED
@@ -267,83 +272,32 @@ class AnalysisService:
             run.started_at = self.now()
             await session.commit()
 
-            try:
-                request, form_version = await self._request(session, run)
-            except ReportRejectedError as error:
-                return await self._fail(session, run, error.code, error.message)
-            run.transcript_version = request.conversation["transcript_version"]
-            form_version_id = form_version.id
-            await session.commit()
-
             from backend.interface_adapters.controllers.assessments import (
                 validate_report_payload,
             )
 
-            async def generate(request):
-                try:
-                    return await asyncio.to_thread(self.adapter.analyse, request)
-                except AnalysisUnavailableError:
-                    raise
-                except Exception as error:
-                    raise ReportRejectedError(
-                        "analysis-error", f"The analysis raised {type(error).__name__}."
-                    ) from error
-
-            interactor: AssessmentInputBoundary = AssessmentInteractor(
-                generate,
+            assessment = AssessmentInteractor(
+                self._generate,
                 self.report_parser,
                 partial(validate_report_payload, policy=self.scoring_policy),
             )
-            try:
-                parsed = await interactor.execute(request)
-            except AnalysisUnavailableError as error:
-                return await self._fail(
-                    session, run, "analysis-unavailable", str(error)
-                )
-            except ReportRejectedError as error:
-                return await self._fail(session, run, error.code, error.message)
+            execution = _AssessmentRunTransaction(self, session, run)
+            await ExecuteAssessmentRun(assessment).execute(execution)
+            return execution.run
 
-            if parsed.assessment_report is not None:
-                run.assessment_report = parsed.assessment_report
-                run.report_version = parsed.report_version
-                if parsed.assessment_report["processing_status"] != "completed":
-                    return await self._fail(
-                        session,
-                        run,
-                        "partial-report",
-                        "Some categories failed; independently valid checks are retained.",
-                    )
-            try:
-                audit = await self._save(session, run, form_version_id, parsed)
-                run.status = AnalysisRunStatus.SUCCEEDED
-                run.audit_id = audit.id
-                run.report_version = parsed.report_version
-                run.finished_at = self.now()
-                await session.commit()
-            except AlreadyAnalysedError:
-                await session.rollback()
-                return await self._record_failure(
-                    run_id,
-                    "already-analysed",
-                    "The conversation was analysed while this run was in progress.",
-                )
-            except SQLAlchemyError:
-                await session.rollback()
-                return await self._record_failure(
-                    run_id, "save-failed", "The audit could not be saved."
-                )
-            return run
-
-    async def _fail(
-        self, session: AsyncSession, run: AnalysisRun, code: str, message: str
-    ) -> AnalysisRun:
-        self._mark_failed(run, code, message)
-        await session.commit()
-        return run
+    async def _generate(self, request: AnalysisRequest) -> Any:
+        try:
+            return await asyncio.to_thread(self.adapter.analyse, request)
+        except AnalysisUnavailableError:
+            raise
+        except Exception as error:
+            raise ReportRejectedError(
+                "analysis-error", f"The analysis raised {type(error).__name__}."
+            ) from error
 
     async def _request(
         self, session: AsyncSession, run: AnalysisRun
-    ) -> tuple[AnalysisRequest, EvaluationFormVersion]:
+    ) -> AnalysisRequest:
         conversation = await session.scalar(
             select(Conversation)
             .where(Conversation.id == run.conversation_id)
@@ -501,7 +455,7 @@ class AnalysisService:
             scope=conversation.organization.slug,
             canonical_evidence=canonical,
         )
-        return request, form_version
+        return request
 
     @staticmethod
     def _knowledge_provenance(entry):
@@ -576,6 +530,57 @@ class AnalysisService:
         session.add(audit)
         await session.flush()
         return audit
+
+
+class _AssessmentRunTransaction:
+    def __init__(
+        self, service: AnalysisService, session: AsyncSession, run: AnalysisRun
+    ):
+        self.service = service
+        self.session = session
+        self.run_id = run.id
+        self.run = run
+        self.rolled_back = False
+
+    async def prepare(self) -> AnalysisRequest:
+        request = await self.service._request(self.session, self.run)
+        self.run.transcript_version = request.conversation["transcript_version"]
+        await self.session.commit()
+        return request
+
+    async def complete(self, request: AnalysisRequest, report: ParsedReport) -> None:
+        try:
+            audit = await self.service._save(
+                self.session, self.run, request.evaluation_form_version, report
+            )
+            self.run.status = AnalysisRunStatus.SUCCEEDED
+            self.run.audit_id = audit.id
+            self.run.assessment_report = report.assessment_report
+            self.run.report_version = report.report_version
+            self.run.finished_at = self.service.now()
+            await self.session.commit()
+        except AlreadyAnalysedError:
+            await self._rollback()
+            raise
+        except SQLAlchemyError as error:
+            await self._rollback()
+            raise AssessmentSaveError from error
+
+    async def _rollback(self) -> None:
+        await self.session.rollback()
+        self.rolled_back = True
+
+    async def fail(
+        self, code: str, message: str, *, partial_report: ParsedReport | None = None
+    ) -> None:
+        if self.rolled_back:
+            self.run = await self.service._record_failure(self.run_id, code, message)
+            return
+        if partial_report is not None:
+            self.run.assessment_report = partial_report.assessment_report
+            self.run.report_version = partial_report.report_version
+        self.service._mark_failed(self.run, code, message)
+        await self.session.commit()
 
 
 __all__ = [

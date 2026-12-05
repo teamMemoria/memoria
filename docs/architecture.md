@@ -53,6 +53,12 @@ Backend tests keep their in-memory providers and sample records in `backend/test
 
 The analysis route uses `AssessmentRunsInteractor` to start runs and read
 their status. `AnalysisRunsAdapter` connects that use case to the run service.
+The use-case layer decides when to reuse or retry a run and whether a report
+should complete the run, fail it, or retain partial findings. The SQL adapter
+loads evidence and writes the run and audit within its transactions. The
+[run boundary tests](../backend/tests/test_run_boundary.py) exercise the retry
+and completion decisions with fake data access.
+
 Assessment generation and parsing are configured at the application boundary.
 `scoring_setup.pilot_services` wires in the scorer and draft generator when
 `LAYER2_TEMPLATE_PILOT` is enabled in development, test, or public-demo mode.
