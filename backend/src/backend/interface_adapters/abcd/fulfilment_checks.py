@@ -4,8 +4,21 @@ import re
 
 from ml.wording import quotation_context
 
-from backend.entities.fulfilment import REQUESTS, direct_text, matches_request
+from backend.entities.assessments import reject_report
+from backend.entities.checks import CheckOutcome
 from backend.interface_adapters.abcd.call_checks import ACKNOWLEDGE, closure, event
+from backend.interface_adapters.abcd.fulfilment import (
+    OUTCOME,
+    REQUESTS,
+    VALUE,
+    direct_text,
+    matches_request,
+    recorded_outcomes,
+)
+from backend.interface_adapters.abcd.refund_amount import (
+    REFUND_AMOUNT_CHECK,
+    subscription_refund_claims,
+)
 
 # What a real answer to each kind of request sounds like. A question back to
 # the customer doesn't count as a response.
@@ -117,3 +130,51 @@ def fulfilment_workflow(events):
         checks,
         "The operational record covers only the action and fields it explicitly records.",
     )
+
+
+def validate_recorded_evidence(
+    category: str,
+    rule_id: str,
+    outcome: str,
+    profile_id: str | None,
+    events: dict[int, dict],
+    cited_turns: list[dict],
+) -> bool:
+    """Recognize ABCD action records that prove a scored claim without a reference."""
+    if rule_id == REFUND_AMOUNT_CHECK:
+        claims = (
+            subscription_refund_claims(list(events.values()))
+            if category == "answer-support"
+            and profile_id is not None
+            and outcome == CheckOutcome.SUPPORTED
+            else None
+        )
+        if claims is not None:
+            _, quote, record = claims
+            cited_ids = {turn["turn_id"] for turn in cited_turns}
+            if (
+                record is not None
+                and {quote["turn_id"], record["turn_id"]} <= cited_ids
+            ):
+                return True
+        reject_report(
+            "invalid-assessment",
+            "The quoted refund amount needs its matching recorded action",
+        )
+    if (
+        category != "answer-support"
+        or profile_id is None
+        or rule_id not in {OUTCOME, VALUE}
+    ):
+        return False
+    cited_ids = {turn["turn_id"] for turn in cited_turns}
+    available = list(events.values())
+    for request in cited_turns:
+        proof = recorded_outcomes(available, profile_id, request).get(rule_id)
+        if (
+            proof
+            and proof.outcome == outcome
+            and {turn["turn_id"] for turn in proof.turns} <= cited_ids
+        ):
+            return True
+    return False

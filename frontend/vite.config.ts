@@ -1,19 +1,31 @@
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
 import { configDefaults, defineConfig } from 'vitest/config'
-import { simulationWorkspace } from './dev/simulation.js'
 
 export default defineConfig(({ command, mode }) => {
   const simulation = command === 'serve' && mode === 'simulation'
-  const env = simulation ? loadEnv(mode, process.cwd(), 'MEMORIA_') : process.env
+  const env = simulation ? loadEnv(mode, process.cwd(), 'MEMORIA_API_TARGET') : process.env
   const target = env.MEMORIA_API_TARGET || 'http://127.0.0.1:8010'
-  const narrationDirectory = env.MEMORIA_SIMULATION_NARRATION_DIR || '../ml/output/narration/simulation/clips'
+  const archiveHeaders = { 'X-Memoria-Archive': 'required' }
   return {
     plugins: [
       react(),
-      ...(simulation ? [simulationWorkspace(env.MEMORIA_SIMULATION_FILE, target, narrationDirectory)] : []),
+      simulation && {
+        name: 'verify-demo-archive',
+        async configureServer() {
+          const response = await fetch(new URL('/health', target), {
+            headers: archiveHeaders,
+            signal: AbortSignal.timeout(5000),
+          }).catch(() => null)
+          if (!response?.ok || response.headers.get('X-Memoria-Archive') !== 'active') {
+            throw new Error(
+              'Local demo requires an active archive. Set MEMORIA_SIMULATION_FILE on the backend and check MEMORIA_API_TARGET.',
+            )
+          }
+        },
+      },
     ],
-    server: { proxy: { '/api': target } },
+    server: { proxy: { '/api': simulation ? { target, headers: archiveHeaders } : target } },
     test: {
       exclude: [...configDefaults.exclude, 'e2e/**'],
       coverage: {

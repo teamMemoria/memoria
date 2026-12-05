@@ -10,11 +10,11 @@ from backend.entities.guidelines import (
     RETURN_COLOUR,
     RETURN_SIZE,
 )
-from backend.entities.refund_amount import (
+from backend.interface_adapters.abcd.guideline_checks import SCOPED_CHECKS, return_size
+from backend.interface_adapters.abcd.refund_amount import (
     REFUND_AMOUNT_CHECK,
     SUBSCRIPTION_PRICE_CHECK,
 )
-from backend.interface_adapters.abcd.guideline_checks import SCOPED_CHECKS, return_size
 from backend.interface_adapters.controllers.assessments import validate_payload
 from tests.scoring_fixtures import (
     approved_guideline,
@@ -22,6 +22,7 @@ from tests.scoring_fixtures import (
     scoring_request,
     scoring_service,
 )
+from tests.test_analysis import reference_citation
 
 RETURN = [
     ("customer", "I want to return a jacket. It doesn't fit."),
@@ -64,7 +65,7 @@ def report(pairs, *, references=None):
     )
     result = service.adapter.analyse(req)
     parsed = service.report_parser(req, result)
-    validate_payload(req, parsed, policy=service.percentage_policy)
+    validate_payload(req, parsed, policy=service.scoring_policy)
     return result, req, parsed, service
 
 
@@ -156,12 +157,18 @@ def test_an_extra_agent_statement_cannot_substitute_for_an_independent_action():
     assert (data["score"], data["coverage"], data["possible"]) == (None, 0, 100)
 
 
-def test_storage_requires_the_actual_refund_record_citation():
+@pytest.mark.parametrize("substitute_reference", [False, True])
+def test_storage_requires_the_actual_refund_record_citation(substitute_reference):
     result, req, parsed, service = report(BILLING)
     _, checks = scoring(result, "answer-support")
-    checks[REFUND_AMOUNT_CHECK]["citations"].pop()
+    citations = checks[REFUND_AMOUNT_CHECK]["citations"]
+    citations.pop()
+    if substitute_reference:
+        reference = approved_return()
+        req.references.append(reference)
+        citations.append(reference_citation(reference))
     with pytest.raises(ReportRejectedError, match="matching recorded action"):
-        validate_payload(req, parsed, policy=service.percentage_policy)
+        validate_payload(req, parsed, policy=service.scoring_policy)
 
 
 MIXED_RETURN = [

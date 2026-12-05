@@ -7,8 +7,8 @@ from ml.metrics.luna import array_schema, enum_schema, object_schema
 from ml.metrics.prepare import digest
 from ml.wording import quotation_context
 
-from backend.entities.fulfilment import single_order
 from backend.entities.policies import usable_reference
+from backend.interface_adapters.abcd.fulfilment import single_order
 
 VERSION = "policy-evidence-v1"
 SCORED = {"supported", "breach"}

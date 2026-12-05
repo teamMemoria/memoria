@@ -3,11 +3,6 @@
 import re
 from functools import partial
 
-from backend.entities.fulfilment import (
-    FEE_REQUEST,
-    recorded_return_method,
-    single_order,
-)
 from backend.entities.guidelines import (
     CART,
     OVERNIGHT,
@@ -18,6 +13,11 @@ from backend.entities.guidelines import (
     SHIPPING_FEE,
 )
 from backend.interface_adapters.abcd.call_checks import ordered_turns
+from backend.interface_adapters.abcd.fulfilment import (
+    FEE_REQUEST,
+    recorded_return_method,
+    single_order,
+)
 from backend.interface_adapters.abcd.fulfilment_checks import fulfilment_request
 from backend.interface_adapters.draft_examples import (
     CART_REQUEST,

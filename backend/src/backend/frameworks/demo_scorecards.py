@@ -1,9 +1,8 @@
-"""Archived scorecards for the hosted public demo.
+"""Archived scorecards for local and hosted demos.
 
-With MEMORIA_PUBLIC_DEMO and MEMORIA_SIMULATION_FILE set, the API only lists
-conversations that have one of the team's 25 frozen simulation scorecards and
-shows that card's scores. A card is matched to a conversation the viewer can
-already see by source ID and Agent name.
+With demo profile access and MEMORIA_SIMULATION_FILE configured, the API serves
+frozen scores for the archive's 25 conversations. Each card is matched by source
+ID and Agent name against conversations the viewer can already read.
 """
 
 from collections import Counter
@@ -20,7 +19,7 @@ from backend.schemas.reviews import FindingReviewDetail, TeamConversation
 class DemoScorecards:
     """Overlay archived assessments only on conversations authorized by the API."""
 
-    def __init__(self, source: Path):
+    def __init__(self, source: Path, narration_directory: Path | None = None):
         cards = TypeAdapter(list[CallReview]).validate_json(source.read_bytes())
         self.by_source = {card.source_id: card for card in cards if card.source_id}
         if (
@@ -44,7 +43,7 @@ class DemoScorecards:
         ):
             raise ValueError("Expected 25 distinct archived simulation scorecards")
         self.counts = Counter(card.agent_name for card in cards)
-        self.narration_directory = source.parent / "narration"
+        self.narration_directory = narration_directory or source.parent / "narration"
 
     def profiles(self, profiles: list[DemoProfile]) -> list[DemoProfile]:
         return [
