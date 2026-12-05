@@ -47,7 +47,7 @@ from backend.entities.assessments import (
 )
 from backend.entities.policies import SOURCE_PREFIX
 from backend.entities.results import ResolutionStatus
-from backend.entities.score_policy import PercentagePolicy
+from backend.entities.score_policy import ScoringPolicy
 from backend.frameworks.data_access.clock import utc_now
 from backend.frameworks.data_access.database import (
     CATEGORY_FOR_CRITERION,
@@ -107,7 +107,7 @@ class AnalysisService:
     # The default legacy parser cannot accept a proposed scored payload.
     report_parser: Callable[[AnalysisRequest, Any], ParsedReport] = parse_report
     include_knowledge_provenance: bool = False
-    percentage_policy: PercentagePolicy | None = None
+    scoring_policy: ScoringPolicy | None = None
 
     async def _conversation(
         self, session: AsyncSession, organization_id: str, conversation_id: str
@@ -292,7 +292,7 @@ class AnalysisService:
             interactor: AssessmentInputBoundary = AssessmentInteractor(
                 generate,
                 self.report_parser,
-                partial(validate_report_payload, policy=self.percentage_policy),
+                partial(validate_report_payload, policy=self.scoring_policy),
             )
             try:
                 parsed = await interactor.execute(request)
