@@ -20,13 +20,6 @@ function subscribeToProgressWidth(onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
-const shortDate = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-})
-const formatDate = (date: string) =>
-  shortDate.format(new Date(date + 'T00:00:00Z'))
 type Day = ProgressView['days'][number]
 type Result = Day['criteria'][number]
 type Inspection = { day: Day; category?: Result['id'] }
@@ -124,9 +117,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
           ticks={ticks}
           {...axisStyle}
           padding={{ left: 13, right: 13 }}
-          tickFormatter={(index: number) =>
-            formatDate(view.days[index].date)
-          }
+          tickFormatter={(index: number) => view.days[index].dateLabel}
           axisLine={false}
           tickMargin={6}
           height={wide ? 30 : 24}
@@ -142,17 +133,6 @@ export function ProgressChart({ view }: { view: ProgressView }) {
       </>
     )
   }, [view.days, wide])
-  const series = useMemo(
-    () =>
-      view.rows.map((category) => ({
-        category,
-        points: view.days.map((day) => ({
-          day,
-          result: day.criteria.find((result) => result.id === category.id),
-        })),
-      })),
-    [view],
-  )
   // Keep adjacent points selectable even for a full year of daily results.
   const hitWidth = Math.min(24, Math.max(2, 160 / view.days.length))
   const plotWidth =
@@ -185,7 +165,7 @@ export function ProgressChart({ view }: { view: ProgressView }) {
             className="progress-tooltip progress-day-tooltip"
             aria-hidden="true"
           >
-            <strong>{formatDate(inspection.day.date)}</strong>
+            <strong>{inspection.day.dateLabel}</strong>
             {inspection.day.criteria.map((result) => (
               <span key={result.id}>
                 {result.title} · {result.rate} · {result.sample}
@@ -208,20 +188,19 @@ export function ProgressChart({ view }: { view: ProgressView }) {
           }
         }}
       >
-        {series.map(({ category, points }) => {
-          const hasResults = points.some(({ result }) => result?.value != null)
-          return (
+        {view.chartSeries.map(
+          ({ id: categoryId, title, points, hasResults }) => (
             <figure
-              key={category.id}
-              className={`progress-series--${category.id}`}
+              key={categoryId}
+              className={`progress-series--${categoryId}`}
               role="group"
-              aria-label={`Daily ${category.title} ${view.metric}s from ${view.from} to ${view.to}`}
+              aria-label={`Daily ${title} ${view.metric}s from ${view.from} to ${view.to}`}
               aria-describedby={
-                hasResults ? undefined : `${id}-${category.id}-empty`
+                hasResults ? undefined : `${id}-${categoryId}-empty`
               }
               onMouseLeave={() => setHovered(null)}
             >
-              <figcaption>{category.title}</figcaption>
+              <figcaption>{title}</figcaption>
               {hasResults ? (
                 <div className="progress-plot progress-plot-scroll">
                   <ResponsiveContainer minWidth={plotWidth}>
@@ -270,24 +249,24 @@ export function ProgressChart({ view }: { view: ProgressView }) {
               ) : (
                 <div
                   className="progress-chart-empty-note"
-                  id={`${id}-${category.id}-empty`}
+                  id={`${id}-${categoryId}-empty`}
                 >
                   No assessable results
                 </div>
               )}
-              {inspected && inspectedResult?.id === category.id && (
+              {inspected && inspectedResult?.id === categoryId && (
                 <div
                   className="progress-tooltip progress-point-tooltip"
                   aria-hidden="true"
                 >
-                  <strong>{formatDate(inspected.date)}</strong>
+                  <strong>{inspected.dateLabel}</strong>
                   <span>{inspectedResult.rate} {view.metric}</span>
                   <span>{inspectedResult.sample}</span>
                 </div>
               )}
             </figure>
-          )
-        })}
+          ),
+        )}
       </div>
       <div className="sr-only" role="status">
         {selected && (
