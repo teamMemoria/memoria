@@ -1,36 +1,8 @@
 import type {
   DailyProgressResponse,
   ProgressCriterion,
-  ProgressSelection,
 } from '../../types/progress'
 
-const DAY = 86_400_000
-const day = (value: string) => Date.parse(`${value}T00:00:00Z`)
-const iso = (value: number) => new Date(value).toISOString().slice(0, 10)
-
-export function defaultSelection(now: Date): ProgressSelection {
-  const today = day(now.toISOString().slice(0, 10))
-  return { from: iso(today - 56 * DAY), to: iso(today - DAY) }
-}
-export function validateSelection(value: ProgressSelection): string | null {
-  if (
-    [value.from, value.to].some(
-      (d) =>
-        !/^\d{4}-\d{2}-\d{2}$/.test(d) ||
-        !Number.isFinite(day(d)) ||
-        iso(day(d)) !== d ||
-        d < '0001-01-01',
-    )
-  )
-    return 'Choose a valid start and end date.'
-  if (value.from > value.to)
-    return 'The end date must be on or after the start date.'
-  if (value.to === '9999-12-31')
-    return 'Choose dates within the supported calendar range.'
-  if ((day(value.to) - day(value.from)) / DAY >= 366)
-    return 'Choose a date range of no more than 366 days.'
-  return null
-}
 export const rateLabel = (value: number | null) =>
   value === null ? 'Unavailable' : `${(value * 100).toFixed(1)}%`
 export const sampleLabel = (value: ProgressCriterion) =>
