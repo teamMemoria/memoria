@@ -4,6 +4,7 @@ The persistence port supplies a consistent, membership-scoped snapshot. Daily
 aggregation and endpoint selection belong here, independent of SQL and HTTP.
 """
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal, Protocol
@@ -213,33 +214,42 @@ class ManagerProgressInputBoundary(Protocol):
 
 
 def _daily_window(dates: DateRange, records: WindowRecords) -> ProgressWindow:
+    counts_by_day_category: dict[tuple[date, FindingCategory], ResultCounts] = {}
+    for row in records.trends:
+        key = (row.period_start, row.category)
+        counts_by_day_category[key] = (
+            counts_by_day_category.get(key, NO_RESULTS) + row.counts
+        )
+
+    calls_by_day: Counter[date] = Counter()
+    for row in records.calls:
+        calls_by_day[row.period_start] += row.count
+
+    scores_by_day_category: defaultdict[tuple[date, FindingCategory], list[float]] = (
+        defaultdict(list)
+    )
+    for call in records.scored_conversations:
+        calls_by_day[call.day] += 1
+        for category, score in call.scores:
+            scores_by_day_category[call.day, category].append(score)
+
     points = []
     for item in periods_in(dates, ProgressPeriod.DAY):
-        by_category = {category: NO_RESULTS for category in FindingCategory}
-        for row in records.trends:
-            if row.period_start == item.bucket:
-                by_category[row.category] += row.counts
-        scored_calls = [
-            call for call in records.scored_conversations if call.day == item.bucket
-        ]
-        scores = {category: [] for category in FindingCategory}
-        for call in scored_calls:
-            for category, score in call.scores:
-                scores[category].append(score)
         criteria = tuple(
-            CriterionResult(category, by_category[category], tuple(scores[category]))
+            CriterionResult(
+                category,
+                counts_by_day_category.get((item.bucket, category), NO_RESULTS),
+                tuple(scores_by_day_category.get((item.bucket, category), ())),
+            )
             for category in FindingCategory
-        )
-        calls = sum(
-            row.count for row in records.calls if row.period_start == item.bucket
         )
         points.append(
             ProgressPoint(
                 item.first,
                 item.last,
-                calls + len(scored_calls),
+                calls_by_day[item.bucket],
                 criteria,
-                sum(by_category.values(), NO_RESULTS),
+                sum((result.counts for result in criteria), NO_RESULTS),
             )
         )
     return ProgressWindow(
@@ -248,20 +258,19 @@ def _daily_window(dates: DateRange, records: WindowRecords) -> ProgressWindow:
 
 
 def _comparisons(window: ProgressWindow) -> tuple[CategoryComparison, ...]:
-    comparisons = []
-    for category in FindingCategory:
-        days = [
-            AssessedDay(point.start, result)
-            for point in window.points
-            for result in point.criteria
-            if result.category == category and result.value is not None
-        ]
-        comparisons.append(
-            CategoryComparison(
-                category, days[0] if days else None, days[-1] if days else None
-            )
-        )
-    return tuple(comparisons)
+    first: dict[FindingCategory, AssessedDay] = {}
+    last: dict[FindingCategory, AssessedDay] = {}
+    for point in window.points:
+        for result in point.criteria:
+            if result.value is None:
+                continue
+            day = AssessedDay(point.start, result)
+            first.setdefault(result.category, day)
+            last[result.category] = day
+    return tuple(
+        CategoryComparison(category, first.get(category), last.get(category))
+        for category in FindingCategory
+    )
 
 
 class AgentProgressInteractor:
