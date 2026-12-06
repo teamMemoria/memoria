@@ -1,14 +1,20 @@
 import json
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
+from backend.data import create_splits as split_cli
 from backend.data.create_splits import (
-    ConversationRecord,
     build_manifests,
-    create_splits,
     format_coverage,
     write_manifests,
+)
+from backend.use_cases.conversation_splits import (
+    HVB_DATASET,
+    ConversationRecord,
+    SplitResult,
+    create_splits,
 )
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -45,6 +51,13 @@ def corpus():
 
 def ids(records):
     return {record.conversation_id for record in records}
+
+
+def test_cli_module_keeps_its_existing_public_policy_names():
+    assert split_cli.HVB_DATASET == HVB_DATASET
+    assert split_cli.ConversationRecord is ConversationRecord
+    assert split_cli.SplitResult is SplitResult
+    assert split_cli.create_splits is create_splits
 
 
 def test_split_is_reproducible_and_uses_every_conversation_once():
@@ -136,6 +149,10 @@ def test_manifest_serialization_is_byte_identical(tmp_path):
     assert {
         name: (tmp_path / f"{name}.json").read_bytes() for name in manifests
     } == first
+    assert {name: sha256(content).hexdigest() for name, content in first.items()} == {
+        "development": "91efa4512c5f1bbc371c8bf65178a9b0764c2cb3b1251b569f587cc086a0fc7e",
+        "evaluation": "38f6c83cf8fac507b3441dacba300ed97c5ed53ed28451f5e5e2513032002eef",
+    }
 
 
 def test_committed_manifests_match_the_default_configuration():
