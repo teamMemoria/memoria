@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { createDevTeamReviewApi } from '../test/devTeamReviewApi'
 import type { TeamReviewApi } from '../types/teamReview'
-import { agent, createDevCallApi, input, manager, openApp } from './TestSetup'
+import { agent, createDevCallApi, input, manager, openApp } from '../test/TestSetup'
 
 const lampPath = '/manager/conversations/C1051/findings/answer-support'
 const decisionPanel = () => screen.getByRole('region', { name: 'Manager decision' })

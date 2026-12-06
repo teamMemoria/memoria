@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { createDevKnowledgeReviewApi } from '../test/devKnowledgeReview'
-import { agent, input, manager, openApp, press } from './TestSetup'
+import { agent, input, manager, openApp, press } from '../test/TestSetup'
 
 const path = '/manager/knowledge'
 const openQueue = (knowledgeReviewApi = createDevKnowledgeReviewApi()) => openApp({ path, as: manager, knowledgeReviewApi })

@@ -1,9 +1,9 @@
-import { chooseOption } from './TestSetup'
+import { chooseOption } from '../test/TestSetup'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { createDevTeamReviewApi } from '../test/devTeamReviewApi'
 import type { TeamConversation } from '../types/teamReview'
-import { agent, createDevCallApi, manager, openApp } from './TestSetup'
+import { agent, createDevCallApi, manager, openApp } from '../test/TestSetup'
 
 const path = '/manager/conversations'
 const calls = () =>

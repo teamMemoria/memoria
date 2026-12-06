@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { createDevApprovedKnowledgeApi } from '../test/devApprovedKnowledge'
 import { createDevKnowledgeReviewApi } from '../test/devKnowledgeReview'
 import type { KnowledgeDraft, KnowledgeReviewApi } from '../types/knowledge'
-import { agent, button, deferred, input, manager, openApp, press } from './TestSetup'
+import { agent, button, deferred, input, manager, openApp, press } from '../test/TestSetup'
 
 const refund = 'KD-103'
 const missingParcel = 'KD-102'
