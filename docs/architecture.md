@@ -37,7 +37,7 @@ flowchart LR
 | Path in `backend/src/backend/` | Responsibility |
 | --- | --- |
 | `entities/` | Ownership, permissions, assessment rules, knowledge eligibility, and knowledge health |
-| `use_cases/` | Assessment execution and run coordination, review decisions, and knowledge decisions and imports |
+| `use_cases/` | Assessment execution and run coordination, review decisions, knowledge decisions and imports, and Agent and Manager progress |
 | `interface_adapters/` | Read provider interfaces, record protocols, scoring adapters, and presenters |
 | `frameworks/http/` | Routing, request validation, permission checks, and HTTP errors |
 | `frameworks/data_access/` | Scoped queries, transactions, assessment storage, progress, clock, and pipeline integration |
@@ -88,6 +88,38 @@ A Manager can approve an eligible authored Layer 1 policy by its catalogue
 version or approve independently verified guidance by its stored reference.
 Edits retain a record of the previous content. Unapproval withdraws the
 published entry from Agent knowledge and returns the draft to pending review.
+
+## Agent and Manager progress
+
+The timeline routes translate HTTP query parameters into dates and selections,
+call an input boundary, and pass the result to a presenter. The Agent route
+supplies the signed-in identity. The Manager route can request the whole
+organization or one agent. [Timeline routes](../backend/src/backend/frameworks/http/progress.py)
+
+The interactors check permissions and calculate daily results and comparisons
+between the first and last assessed days. Their data-access protocols return
+dates, finding counts, and recorded scores as ordinary Python values. The SQL
+adapter resolves stored membership and reads the matching records in one
+read-only snapshot. `create_app` supplies that adapter to both interactors.
+[Progress use cases](../backend/src/backend/use_cases/progress.py) ·
+[SQL adapter](../backend/src/backend/frameworks/data_access/agent_progress.py) ·
+[Application wiring](../backend/src/backend/main.py)
+
+```mermaid
+flowchart LR
+    HTTP["Timeline routes"] --> Boundary["Agent and Manager input boundaries"]
+    UC["Progress interactors"] -. implements .-> Boundary
+    UC --> Port["Progress data-access protocols"]
+    SQL["SQL snapshot adapter"] -. implements .-> Port
+    UC --> Output["Neutral progress output"]
+    HTTP --> Presenter["Progress presenter"]
+    Presenter --> Output
+```
+
+Use-case tests supply fake data access to verify the calculations and permission
+rules. Timeline API tests cover the HTTP contract and scoped PostgreSQL reads.
+[Use-case tests](../backend/tests/test_agent_progress_use_case.py) ·
+[Timeline API tests](../backend/tests/test_progress_timeline_api.py)
 
 ## Frontend
 
