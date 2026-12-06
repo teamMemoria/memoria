@@ -35,6 +35,13 @@ export const rateLabel = (value: number | null) =>
   value === null ? 'Unavailable' : `${(value * 100).toFixed(1)}%`
 export const sampleLabel = (value: ProgressCriterion) =>
   `${value.counts.meetsCriteria} pass · ${value.counts.needsReview} needs work · ${value.counts.cannotAssess} cannot assess (${value.assessed} assessed)`
+
+const shortDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+
 export function presentProgress(data: DailyProgressResponse) {
   const window = data.window
   const scores = data.metricBasis === 'score'
@@ -75,6 +82,34 @@ export function presentProgress(data: DailyProgressResponse) {
               : 'unchanged',
     }
   })
+  const days = window.points.map((point, index) => ({
+    date: point.start,
+    dateLabel: shortDate.format(new Date(`${point.start}T00:00:00Z`)),
+    index,
+    callCount: point.callCount,
+    criteria: point.criteria.map((result) => {
+      const value = valueOf(result)
+      return {
+        id: result.id,
+        title: result.title,
+        value,
+        rate: rateLabel(value),
+        sample: sampleOf(result),
+      }
+    }),
+  }))
+  const chartSeries = rows.map(({ id, title }) => {
+    const points = days.map((day) => ({
+      day,
+      result: day.criteria.find((result) => result.id === id),
+    }))
+    return {
+      id,
+      title,
+      points,
+      hasResults: points.some(({ result }) => result?.value != null),
+    }
+  })
   return {
     key: JSON.stringify([data.agentId, window.from, window.to]),
     metric: scores ? 'score' : 'pass rate',
@@ -84,18 +119,8 @@ export function presentProgress(data: DailyProgressResponse) {
     empty: window.callCount === 0,
     hasResults: window.points.some((p) => p.hasResults),
     rows,
-    days: window.points.map((point, index) => ({
-      date: point.start,
-      index,
-      callCount: point.callCount,
-      criteria: point.criteria.map((result) => ({
-        id: result.id,
-        title: result.title,
-        value: valueOf(result),
-        rate: rateLabel(valueOf(result)),
-        sample: sampleOf(result),
-      })),
-    })),
+    days,
+    chartSeries,
   }
 }
 export type ProgressView = ReturnType<typeof presentProgress>
