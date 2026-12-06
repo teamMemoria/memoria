@@ -2,7 +2,7 @@ import { chooseOption } from './TestSetup'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { createDevTeamReviewApi } from '../test/devTeamReviewApi'
-import type { TeamConversation } from '../features/review-queue/teamQueue'
+import type { TeamConversation } from '../types/teamReview'
 import { agent, createDevCallApi, manager, openApp } from './TestSetup'
 
 const path = '/manager/conversations'

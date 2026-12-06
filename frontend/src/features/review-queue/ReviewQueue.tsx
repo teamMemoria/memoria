@@ -9,13 +9,14 @@ import {
   StatusLabel,
 } from '../../components/controls'
 import type { Viewer } from '../../types/viewer'
+import type { ReviewStatus } from '../../types/conversations'
+import type { TeamReviewApi } from '../../types/teamReview'
 import { ConversationScoreBar } from '../conversations/ConversationScoreBar'
 import { rankByScore, scoreBandFrom, type ScoreBand } from '../conversations/scoreBands'
 import {
   conversationStatusLabels,
   formatConversationDate,
   reviewStatusLabels,
-  type ReviewStatus,
 } from '../conversations/conversations'
 import '../conversations/conversations.css'
 import {
@@ -23,7 +24,6 @@ import {
   filterTeamConversations,
   findingReviewPath,
   queueStatusFrom,
-  type TeamReviewApi,
 } from './teamQueue'
 import './review-queue.css'
 

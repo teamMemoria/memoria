@@ -1,5 +1,6 @@
 import { formatDate } from '../../lib/dates.js'
 import type { ReviewRequest } from '../../types/callReview.js'
+import type { AutomatedResult, Conversation, ReviewStatus } from '../../types/conversations.js'
 
 export const automatedResultLabels = {
   'needs-review': 'Needs review',
@@ -7,13 +8,13 @@ export const automatedResultLabels = {
   'cannot-assess': 'Cannot assess',
   processing: 'Processing',
   unavailable: 'Assessment unavailable',
-} as const
+} as const satisfies Record<AutomatedResult, string>
 
 export const reviewStatusLabels = {
   'feedback-ready': 'Feedback ready',
   'review-requested': 'Review requested',
   'review-complete': 'Review complete',
-} as const
+} as const satisfies Record<ReviewStatus, string>
 
 export const conversationStatusLabels = {
   all: 'All statuses',
@@ -22,32 +23,12 @@ export const conversationStatusLabels = {
   unavailable: automatedResultLabels.unavailable,
 }
 
-export type AutomatedResult = keyof typeof automatedResultLabels
-export type ReviewStatus = keyof typeof reviewStatusLabels
-
 // The list status that matches an agent's review request.
 export const reviewRequestStatuses = {
   requested: 'review-requested',
   complete: 'review-complete',
 } as const satisfies Record<ReviewRequest['status'], ReviewStatus>
 export type ConversationStatusFilter = keyof typeof conversationStatusLabels
-
-export type Conversation = {
-  simulationScore?: number
-  sourceId?: string | null
-  id: string
-  topic: string
-  agentId: string
-  agentName: string
-  date: string | null
-  syntheticDate?: string | null
-  automatedResult: AutomatedResult
-  reviewStatus: ReviewStatus | null
-}
-
-export interface ConversationsApi {
-  listForAgent(agentId: string): Promise<Conversation[]>
-}
 
 export function formatConversationDate(date: string | null) {
   return formatDate(date, 'Date not recorded')
