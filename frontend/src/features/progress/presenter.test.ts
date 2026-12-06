@@ -51,3 +51,35 @@ it('presents recorded scorecard percentages and counts as scores', () => {
   expect(view.days[0].criteria[0]).toMatchObject({ rate: '0.0%', sample: '2 scored conversations' })
   expect(view.rows[0].change).toBe('+42.0 pp')
 })
+
+it('prepares one chart series per category with UTC labels and gaps', () => {
+  const data = progressFixture({ from: '2026-11-01', to: '2026-11-03' })
+  data.window.points[0].criteria[0].passRate = 0
+  data.window.points[1].criteria.shift()
+  const { chartSeries } = presentProgress(data)
+
+  expect(chartSeries.map((series) => series.id)).toEqual(data.comparisons.map((row) => row.id))
+  expect(chartSeries[0]).toMatchObject({ id: 'procedure', title: 'Procedure', hasResults: true })
+  expect(chartSeries[0].points.map(({ day, result }) => [day.dateLabel, result?.value])).toEqual([
+    ['Nov 1', 0],
+    ['Nov 2', undefined],
+    ['Nov 3', 0.75],
+  ])
+  expect(chartSeries[3].hasResults).toBe(false)
+})
+
+it('keeps a recorded zero score distinct from a day without scores in chart data', () => {
+  const data = progressFixture({ from: '2026-11-01', to: '2026-11-02' })
+  data.metricBasis = 'score'
+  const [first, last] = data.window.points
+  first.criteria[0].averageScore = 0
+  first.criteria[0].scoredCalls = 1
+  last.criteria[0].passRate = null
+
+  const procedure = presentProgress(data).chartSeries[0]
+  expect(procedure.hasResults).toBe(true)
+  expect(procedure.points.map(({ result }) => result)).toMatchObject([
+    { value: 0, sample: '1 scored conversation' },
+    { value: null, sample: '0 scored conversations' },
+  ])
+})
