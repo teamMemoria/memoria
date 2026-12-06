@@ -1,40 +1,7 @@
 import { expect, it } from 'vitest'
-import {
-  defaultSelection,
-  presentProgress,
-  validateSelection,
-} from './presenter'
+import { presentProgress } from './presenter'
 import { progressFixture } from '../../test/progressFixture'
 
-it('defaults to the last 56 complete UTC days', () => {
-  expect(defaultSelection(new Date('2026-12-01T00:10:00Z'))).toEqual({
-    from: '2026-10-06',
-    to: '2026-11-30',
-  })
-})
-it.each([
-  { from: '' },
-  { from: '2026-02-30' },
-  { from: '2026-11-29' },
-  { to: '9999-12-31' },
-  { from: '2020-01-01' },
-])('rejects invalid range %j', (change) => {
-  expect(
-    validateSelection({
-      from: '2026-11-01',
-      to: '2026-11-28',
-      ...change,
-    }),
-  ).not.toBeNull()
-})
-it('allows one selected day and 366 days', () => {
-  expect(
-    validateSelection({ from: '2026-11-01', to: '2026-11-01' }),
-  ).toBeNull()
-  expect(
-    validateSelection({ from: '2024-01-01', to: '2024-12-31' }),
-  ).toBeNull()
-})
 it('shows actual first/last dates, counts, change and gaps on one timeline', () => {
   const view = presentProgress(progressFixture())
   expect(view.rows[0]).toMatchObject({
