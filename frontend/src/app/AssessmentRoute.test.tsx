@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { openCategory, path, press } from './AssessmentTestSupport'
+import { openCategory, path, press } from '../test/AssessmentTestSupport'
 import { assessmentData, categories } from '../features/assessment-shared/assessment'
-import { callFixture, createDevCallApi, manager, openApp, openCall } from './TestSetup'
+import { callFixture, createDevCallApi, manager, openApp, openCall } from '../test/TestSetup'
 
 it.each(categories)('opens the $id assessment from overview and renders stored evidence', async ({ title }) => {
   const call = await callFixture({ findings: [], date: null, duration: null })
