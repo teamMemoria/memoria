@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from backend.core.config import Settings
 from backend.entities.inferred_knowledge import AgreementSettings
+from backend.entities.knowledge_import import ImportResult
 from backend.entities.policies import PROMO_PREFIX, VERIFIED_PROMO_KEY
 from backend.frameworks.data_access.database import create_database_providers
 from backend.frameworks.data_access.draft_setup import pilot_knowledge_import
@@ -393,6 +394,36 @@ async def test_import_route_runs_the_pipeline(session, data):
     assert first.status_code == 200
     assert (first.json()["created"], second.json()["unchanged"]) == (3, 3)
     assert agent.status_code == 403
+
+
+async def test_import_route_accepts_an_injected_workflow_without_a_database():
+    class ImportWorkflow:
+        async def run(self, organization_id, *, requested_by=None):
+            assert organization_id == NORTHWIND
+            assert requested_by == "approver-devon-park"
+            return ImportResult(created=2)
+
+    app = create_app(
+        providers=create_fixture_providers(),
+        settings=Settings(
+            app_env="test",
+            database_url="postgresql+psycopg://ignored:ignored@127.0.0.1:1/unused",
+        ),
+        knowledge_import=ImportWorkflow(),
+    )
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client,
+    ):
+        response = await client.post(
+            "/api/manager/knowledge/imports",
+            headers={"X-Dev-User": "approver-devon-park"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["created"] == 2
 
 
 async def add_promo_calls(session, data, values, first=90000):

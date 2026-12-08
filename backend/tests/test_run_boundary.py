@@ -1,17 +1,30 @@
 """Run status and command wiring use neutral contracts, including HTTP callers."""
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
+import pytest
 
 from backend.core.config import Settings
+from backend.entities.assessments import (
+    AlreadyAnalysedError,
+    AnalysisRequest,
+    AnalysisUnavailableError,
+    ParsedReport,
+    ReportRejectedError,
+    RetryRequiredError,
+)
 from backend.frameworks.data_access.analysis import AnalysisRunsAdapter
 from backend.main import create_app
 from backend.use_cases.assessment_runs import (
     AssessmentRunsInteractor,
+    AssessmentSaveError,
+    ExecuteAssessmentRun,
     RunOutput,
     StartOutput,
+    next_attempt,
 )
 from tests.fixtures.providers import create_fixture_providers
 
@@ -100,3 +113,98 @@ async def test_http_uses_injected_input_boundary():
     assert response.status_code == 202
     assert response.json()["status"] == "queued"
     assert repository.executed == [1]
+
+
+def test_retry_policy_uses_started_at_and_requires_an_explicit_retry():
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    stale_after = timedelta(minutes=15)
+    latest = RunOutput(
+        1,
+        1,
+        "running",
+        None,
+        None,
+        "manager",
+        now - 2 * stale_after,
+        now - stale_after,
+        None,
+    )
+
+    assert (
+        next_attempt(
+            latest, has_audit=False, now=now, stale_after=stale_after, retry=True
+        )
+        is None
+    )
+    now += timedelta(seconds=1)
+    assert (
+        next_attempt(
+            latest, has_audit=False, now=now, stale_after=stale_after, retry=False
+        )
+        is None
+    )
+    assert (
+        next_attempt(
+            latest, has_audit=False, now=now, stale_after=stale_after, retry=True
+        )
+        == 2
+    )
+    with pytest.raises(RetryRequiredError):
+        next_attempt(
+            replace(latest, status="failed"),
+            has_audit=False,
+            now=now,
+            stale_after=stale_after,
+            retry=False,
+        )
+
+
+@pytest.mark.parametrize(
+    ("processing_status", "assessment_error", "save_error", "failure"),
+    [
+        ("completed", None, None, None),
+        ("partial", None, None, "partial-report"),
+        (
+            "completed",
+            AnalysisUnavailableError("Offline"),
+            None,
+            "analysis-unavailable",
+        ),
+        ("completed", ReportRejectedError("bad-report", "Invalid"), None, "bad-report"),
+        ("completed", None, AlreadyAnalysedError(), "already-analysed"),
+        ("completed", None, AssessmentSaveError(), "save-failed"),
+    ],
+)
+async def test_run_workflow_records_outcomes_without_database(
+    processing_status, assessment_error, save_error, failure
+):
+    request = AnalysisRequest({}, [], [], 1, "2026-01-01", "org")
+    report = ParsedReport({}, None, "v1", {"processing_status": processing_status})
+    completed = []
+    failures = []
+
+    class Assessment:
+        async def execute(self, prepared):
+            assert prepared is request
+            if assessment_error is not None:
+                raise assessment_error
+            return report
+
+    class RunTransaction:
+        async def prepare(self):
+            return request
+
+        async def complete(self, prepared, parsed):
+            assert prepared is request
+            if save_error is not None:
+                raise save_error
+            completed.append(parsed)
+
+        async def fail(self, code, message, *, partial_report=None):
+            assert message
+            failures.append((code, partial_report))
+
+    await ExecuteAssessmentRun(Assessment()).execute(RunTransaction())
+    assert completed == ([report] if failure is None else [])
+    partial = report if processing_status == "partial" else None
+    assert failures == ([(failure, partial)] if failure else [])
