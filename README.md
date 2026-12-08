@@ -120,7 +120,40 @@ Core dependencies point toward business rules and use cases. External adapters i
 
 Python modules and functions use `snake_case`; classes use `PascalCase`. React components use `PascalCase`, hooks use the `use` prefix, and feature directories use descriptive names such as `assessment-procedure`.
 
-See the [architecture guide](docs/architecture.md) for dependency diagrams and boundary details.
+See the [architecture guide](docs/architecture.md) for the other workflows and the [frontend testing guide](docs/frontend-tests.md) for contract and test locations.
+
+### Clean Architecture in Agent Progress
+
+An Agent selects a date range to see daily results and how each assessment category changed over that range. The [FastAPI route](backend/src/backend/frameworks/http/progress.py#L117-L129) converts the query into `ProgressInput` and calls `AgentProgressInputBoundary`. The [interactor](backend/src/backend/use_cases/progress.py#L276-L306) checks permission, validates the selection, reads a scoped snapshot through `AgentProgressDataAccess`, and computes daily results and first-to-last comparisons. The route hands the returned `ProgressOutput` to the [presenter](backend/src/backend/interface_adapters/presenters/progress.py#L168), which maps it to the HTTP response.
+
+The arrows below show source dependencies. The thicker outlines mark the application core. At runtime the interactor calls the SQL adapter through the data-access port. [`create_app`](backend/src/backend/main.py#L97-L115) wires them together.
+
+```mermaid
+flowchart LR
+    Route["FastAPI route"] --> Input["AgentProgressInputBoundary"]
+    UseCase["AgentProgressInteractor"] --> Input
+    SQL["PostgreSQL adapter"] --> Port["AgentProgressDataAccess"]
+    UseCase --> Port
+    Presenter["HTTP presenter"] --> Output["ProgressOutput"]
+    UseCase --> Output
+    UseCase --> Domain["Date range and result types"]
+    classDef core stroke-width:3px
+    class UseCase,Input,Port,Output,Domain core
+```
+
+The [SQL adapter](backend/src/backend/frameworks/data_access/agent_progress.py#L110) owns database queries and the read transaction. The [aggregation test](backend/tests/test_progress_aggregation.py) exercises the same interactor with a fake port, and the [database adapter tests](backend/tests/test_agent_progress_adapter.py) check membership, topic scope, and consistent snapshots against PostgreSQL. The [architecture tests](backend/tests/test_architecture.py) enforce the backend core's import rules.
+
+Some outer boundaries still need work. The [Layer 2 draft adapter](backend/src/backend/interface_adapters/drafts.py#L8-L9) reuses pure masking and claim-extraction helpers from the import and seed package. The [adapter tests](backend/tests/test_adapter_boundaries.py#L39-L45) allow that specific dependency. The [Agent review SQL adapter](backend/src/backend/frameworks/data_access/feedback.py#L94-L145) handles finding eligibility and duplicate requests in the same method as the database write. Assessment-run decisions still share the SQL service with persistence, and the knowledge import route still depends on its concrete SQL service. See [assessment-run follow-up #243](https://github.com/teamMemoria/memoria/pull/243) and [knowledge import follow-up #244](https://github.com/teamMemoria/memoria/pull/244).
+
+### Design principles and extension points
+
+- **Dependency inversion (DIP):** The use case owns [`AgentProgressDataAccess`](backend/src/backend/use_cases/progress.py#L90-L101), which describes the records it needs in application terms. The PostgreSQL adapter implements that port using SQLAlchemy. An aggregation test can supply the same records through a fake adapter, so a query change and a change to Progress calculations can be tested independently.
+- **Single responsibility (SRP)**: The Progress interactor owns how daily results and comparisons are calculated. The [frontend presenter](frontend/src/features/progress/presenter.ts) turns those results into chart series, labels and display values. [`ProgressChart`](frontend/src/features/progress/ProgressChart.tsx) renders that view data. A change to the chart labels belongs in the presenter, while a change to the first-to-last comparison belongs in the use case.
+- **Open/closed principle (OCP):** To add a scorer for a different conversation corpus, implement [`AnalysisAdapter.analyse`](backend/src/backend/entities/assessments.py#L34-L38) and supply it to `AnalysisService` with the corresponding report parser and validation policy. The [pilot setup](backend/src/backend/frameworks/data_access/scoring_setup.py#L45-L70) already supplies `TemplatePilot` this way. The assessment workflow still uses the same [generation, parsing, and validation sequence](backend/src/backend/use_cases/assessments.py) and the same HTTP entry point.
+
+### Decorator for archived scorecards
+
+[`ArchivedReads`](backend/src/backend/frameworks/demo_scorecards.py#L102-L154) implements the provider methods used by the existing routes and wraps the configured providers. It asks the wrapped provider for the conversations the requester can see, then selects matching archived scorecards and adds their prepared scores. [`create_app`](backend/src/backend/main.py#L110-L118) installs the wrapper when an archive is configured, so the routes and underlying providers can serve either mode. [Archive tests](backend/tests/test_narration.py#L134) exercise scoped reads and the write guard. The archive is read-only for call actions, and the archived Manager listing currently ignores its status and search filters.
 
 ## Run locally
 
@@ -190,6 +223,17 @@ To use a different conversation-data location, set `MEMORIA_CONVERSATIONS_DIR` b
 
 For native backend setup, data commands, and migrations, see the [backend guide](backend/README.md). For archived assessment simulation and narration setup, see the [frontend guide](frontend/README.md).
 
+### Demonstrate data persistence
+
+Use the regular database-backed workspace. For sample data, run `docker compose exec backend uv run seed-progress-demo` from the repository root and use the **Progress Agent (synthetic)** profile. The scorecard archive is read-only for call actions.
+
+1. Choose the Agent profile, open a conversation marked **Needs review**, and select **View feedback**.
+2. Enter a distinct sample note in **Context for this call**, click **Save context**, and wait for the saved timestamp.
+3. Restart the API with `docker compose restart backend` from the repository root and wait for [API readiness](http://localhost:8000/ready). Keep the PostgreSQL volume in place.
+4. Open a fresh browser session. Choose the same profile and reopen the same finding. Confirm the saved note and timestamp load.
+
+The [PostgreSQL integration test](backend/tests/test_architecture_flows.py#L48) also checks that Agent context, a Manager review decision, and knowledge draft states reload through a fresh app instance.
+
 ### Troubleshooting
 
 | Symptom | Check |
@@ -228,7 +272,9 @@ npm test
 npm run build
 ```
 
-GitHub Actions also checks formatting, migration consistency, schema drift, backend and ML tests, and the frontend build.
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. Ruff checks Python lint and formatting, and Oxlint checks the frontend. CI also checks Alembic upgrade, downgrade and schema consistency, Python and frontend tests, Playwright browser tests, and the production frontend build.
+
+[Pull request #253](https://github.com/teamMemoria/memoria/pull/253) shows how the team checks a behavior-preserving change before merging. It replaced repeated scans with daily indexes and added a [regression test](backend/tests/test_progress_aggregation.py) for a full-year range with duplicate daily records, empty days, and a genuine zero score. The PR reports that 116 focused tests passed and that the old and new calculations agreed across 200 deterministic cases. The [reviewer verified the daily totals and first-to-last comparisons](https://github.com/teamMemoria/memoria/pull/253#pullrequestreview-6207476937), and [backend and frontend CI passed](https://github.com/teamMemoria/memoria/actions/runs/47594295333).
 
 ## Data and prototype limitations
 
@@ -238,8 +284,8 @@ Layer 1 supplies authored generic policies. The optional Layer 2 pilot identifie
 
 | Teammate | Brief bio |
 | --- | --- |
-| [Daniel Wang](https://github.com/DanisLol) | Contributes organization and permission rules, knowledge-approval persistence, backend deployment, and hosted frontend API access. |
-| [Derek Sun](https://github.com/dereksun00) | Contributes database design, migrations, conversation ingestion, knowledge lifecycle support, query optimization, and database deployment. |
-| [Nicolas Cantanhede](https://github.com/nickcantanhede) | Contributes assessment scoring and evidence integration, application architecture, persistent workflow integration, and frontend review experiences. |
-| [Rayaan Wasay Iftikhar](https://github.com/rayaanw) | Contributes frontend workflows, knowledge-review interfaces, progress API integration, and frontend deployment. |
-| [Ritvik Aggarwal](https://github.com/ritvikagg) | Contributes knowledge extraction, Layer 2 inference and evaluation, draft persistence, and pilot integration. |
+| [Daniel Wang](https://github.com/DanisLol) | Built the Agent Progress use case and daily comparison charts, implemented organization-scoped permissions, and set up the FastAPI deployment on Railway. |
+| [Derek Sun](https://github.com/dereksun00) | Designed PostgreSQL models and migrations, built the conversation import tools, and added topic-scoped Progress queries and team charts for Managers. |
+| [Nicolas Cantanhede](https://github.com/nickcantanhede) | Built assessment scoring and evidence checks, connected saved scores to the call review interface, and integrated archived scorecards into the demo. |
+| [Rayaan Wasay Iftikhar](https://github.com/rayaanw) | Added Progress API endpoints for Agents and Managers, tested adapter boundaries, and configured Vercel routing. |
+| [Ritvik Aggarwal](https://github.com/ritvikagg) | Developed the Layer 2 knowledge extraction pilot, built logic to detect when recurring answers change, and added a Manager workflow to keep or revert automatic updates. |
