@@ -35,4 +35,8 @@ describe('presentCommunication', () => {
 
     expect(presentCommunication(data).phrases.map((item) => item.quote)).toEqual(['Happy to help!', 'Anything else?'])
   })
+
+  it('has no checks or phrases when there is no data', () => {
+    expect(presentCommunication(assessment())).toEqual({ checks: [], phrases: [] })
+  })
 })
