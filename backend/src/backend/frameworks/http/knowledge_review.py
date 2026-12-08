@@ -10,13 +10,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from backend.entities.identity import CurrentUser, Permission
-from backend.errors import ProviderUnavailableError, RecordNotFoundError
-from backend.frameworks.data_access.knowledge_import import (
+from backend.entities.knowledge import KnowledgeDecisionRejected
+from backend.entities.knowledge_import import (
     ImportRejectedError,
-    KnowledgeImportService,
     KnowledgePipelineUnavailableError,
 )
-from backend.frameworks.data_access.knowledge_review import KnowledgeDecisionRejected
+from backend.errors import ProviderUnavailableError, RecordNotFoundError
 from backend.frameworks.http.auth import require_permission
 from backend.frameworks.http.dependencies import ProvidersDep
 from backend.interface_adapters.ports import KnowledgeReviewProvider, Providers
@@ -31,6 +30,7 @@ from backend.schemas.knowledge_review import (
     KnowledgeReviewDetail,
     UpdateReviewInput,
 )
+from backend.use_cases.knowledge import KnowledgeImportInputBoundary
 
 router = APIRouter(prefix="/api/manager/knowledge")
 
@@ -47,7 +47,7 @@ def review_provider(providers: Providers) -> KnowledgeReviewProvider:
     return providers.knowledge_review
 
 
-def get_knowledge_import(request: Request) -> KnowledgeImportService:
+def get_knowledge_import(request: Request) -> KnowledgeImportInputBoundary:
     return request.app.state.knowledge_import
 
 
@@ -106,7 +106,7 @@ async def get_draft(
 @router.post("/imports", response_model=KnowledgeImportResult)
 async def import_pipeline_output(
     user: ApproverDep,
-    service: Annotated[KnowledgeImportService, Depends(get_knowledge_import)],
+    service: Annotated[KnowledgeImportInputBoundary, Depends(get_knowledge_import)],
 ) -> KnowledgeImportResult:
     """Run the knowledge pipeline for the requester's organization and store its drafts.
 
