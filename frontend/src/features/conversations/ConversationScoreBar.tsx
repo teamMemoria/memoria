@@ -1,5 +1,5 @@
 import { CountBar } from '../../components/CountBar'
-import type { Conversation } from './conversations'
+import type { Conversation } from '../../types/conversations'
 import { scoreBand, scoreBands, type ScoreBand } from './scoreBands'
 
 export function ConversationScoreBar({ records, selected, onPreview, onSelect }: {

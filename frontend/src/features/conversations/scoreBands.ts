@@ -1,4 +1,4 @@
-import type { Conversation } from './conversations'
+import type { Conversation } from '../../types/conversations'
 
 export const scoreBands = [
   { value: 'high', min: 80, label: '80–100%', tone: 'positive' },

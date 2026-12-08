@@ -8,7 +8,7 @@ from pathlib import Path
 import ml
 import pytest
 
-from tests.architecture_rules import violations
+from tests.architecture_rules import imported_modules, violations
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend/src/backend"
@@ -107,7 +107,8 @@ class Block(importlib.abc.MetaPathFinder):
             raise RuntimeError(fullname)
 sys.meta_path.insert(0, Block())
 for name in ['entities.assessments', 'entities.scoring', 'entities.knowledge',
-             'entities.knowledge_import', 'entities.inferred_knowledge', 'use_cases.assessments', 'use_cases.assessment_runs', 'use_cases.record_review_decision', 'use_cases.knowledge', 'use_cases.progress']:
+             'entities.knowledge_import', 'entities.inferred_knowledge', 'use_cases.assessments', 'use_cases.assessment_runs', 'use_cases.record_review_decision', 'use_cases.knowledge', 'use_cases.progress',
+             'use_cases.conversation_splits']:
     importlib.import_module('backend.' + name)
 from backend.use_cases.record_review_decision import ReviewDecisionInput, validate_review_decision
 try:
@@ -174,19 +175,26 @@ for name in ['assessments', 'reviews', 'knowledge_review']:
     subprocess.run([sys.executable, "-c", code], cwd=ROOT / "backend", check=True)
 
 
-def test_analysis_http_uses_application_boundary():
-    path = BACKEND / "frameworks/http/analysis.py"
-    assert not [
-        name
-        for name in imports(path)
-        if name.startswith(
-            (
-                "backend.frameworks.data_access",
-                "backend.frameworks.database",
-            )
+@pytest.mark.parametrize(
+    ("route", "boundary"),
+    [
+        ("analysis", "AssessmentRunsInputBoundary"),
+        ("knowledge_review", "KnowledgeImportInputBoundary"),
+    ],
+)
+def test_http_workflows_use_application_boundaries(route, boundary):
+    source = (BACKEND / f"frameworks/http/{route}.py").read_text()
+    modules = tuple(imported_modules(source, f"backend.frameworks.http.{route}"))
+    assert not any(
+        name.startswith(
+            ("backend.frameworks.data_access", "backend.frameworks.database")
         )
-    ]
-    assert "AssessmentRunsInputBoundary" in path.read_text()
+        for name in modules
+    )
+    assert any(
+        name.startswith("backend.use_cases.") and name.endswith(f".{boundary}")
+        for name in modules
+    )
 
 
 def test_review_http_uses_interactor_and_sql_does_not_construct_it():

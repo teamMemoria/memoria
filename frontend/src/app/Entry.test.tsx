@@ -1,7 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DemoProfile, Viewer } from '../types/viewer'
-import { agent, manager, openApp, chooseOption } from './TestSetup'
+import { agent, manager, openApp, chooseOption } from '../test/TestSetup'
 
 const profiles: DemoProfile[] = [
   { ...agent, conversationCount: 6 },

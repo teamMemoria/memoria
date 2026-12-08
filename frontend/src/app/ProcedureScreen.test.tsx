@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { act, screen, within, assessmentData, inspect, openCategory, scoredCall, path } from './AssessmentTestSupport'
+import { act, screen, within, assessmentData, inspect, openCategory, scoredCall, path } from '../test/AssessmentTestSupport'
 
 it('opens the applicable reference with its exact version', async () => {
   const { call } = await openCategory()
