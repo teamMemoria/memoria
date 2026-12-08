@@ -282,8 +282,6 @@ Layer 1 supplies authored generic policies. The optional Layer 2 pilot identifie
 
 ## Team
 
-Memoria is built by five teammates who contribute across features.
-
 | Teammate | Brief bio |
 | --- | --- |
 | [Daniel Wang](https://github.com/DanisLol) | Built the Agent Progress use case and daily comparison charts, implemented organization-scoped permissions, and set up the FastAPI deployment on Railway. |
