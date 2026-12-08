@@ -3,7 +3,7 @@ import { Link, NavLink } from 'react-router'
 import type { Viewer } from '../../types/viewer'
 import { ProfileMenu } from './ProfileMenu'
 import { Icon } from '../../components/Icon'
-import { createSidebarMotion } from './sidebarMotion.js'
+import { createSidebarMotion, type SidebarMotion } from './sidebarMotion'
 
 export function Sidebar({ viewer, onSwitchProfile }: { viewer: Viewer; onSwitchProfile?: () => void }) {
   const profileMenuOpen = useRef(false)
@@ -11,7 +11,7 @@ export function Sidebar({ viewer, onSwitchProfile }: { viewer: Viewer; onSwitchP
   const sidebar = useRef<HTMLElement>(null)
   const brand = useRef<HTMLAnchorElement>(null)
   const logo = useRef<HTMLSpanElement>(null)
-  const motion = useRef<ReturnType<typeof createSidebarMotion> | null>(null)
+  const motion = useRef<SidebarMotion | null>(null)
   const logoId = useId()
   const restoringFocus = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)

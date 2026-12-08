@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { fireEvent, screen, within, openCategory, scoredCall } from './AssessmentTestSupport'
+import { fireEvent, screen, within, openCategory, scoredCall } from '../test/AssessmentTestSupport'
 it('selects canonical wording turns without presenting the text graphic as recorded audio', async () => {
     const call = await scoredCall('communication-style')
     await openCategory('communication-style', call)

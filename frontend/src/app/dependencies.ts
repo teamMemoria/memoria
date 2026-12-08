@@ -7,8 +7,8 @@ import type {
 import type { DemoProfilesApi, ViewerApi } from '../types/viewer'
 import { createHttpApis } from '../lib/httpApi'
 import { demoLoginEnabled, demoScorecardsEnabled } from '../lib/demoLogin'
-import type { ConversationsApi } from '../features/conversations/conversations'
-import type { TeamReviewApi } from '../features/review-queue/teamQueue'
+import type { ConversationsApi } from '../types/conversations'
+import type { TeamReviewApi } from '../types/teamReview'
 
 export type WorkspaceDependencies = {
   progressApi: ProgressApi | null
