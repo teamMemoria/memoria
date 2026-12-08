@@ -14,8 +14,8 @@ import {
   countConversationStatuses,
   filterConversations,
   reviewStatusLabels,
-  type ConversationsApi,
 } from './conversations'
+import type { ConversationsApi } from '../../types/conversations'
 import { ConversationScoreBar } from './ConversationScoreBar'
 import { rankByScore, scoreBandFrom, type ScoreBand } from './scoreBands'
 import './conversations.css'

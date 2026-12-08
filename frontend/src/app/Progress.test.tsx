@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { agent, deferred, manager, openApp, input } from './TestSetup'
+import { agent, deferred, manager, openApp, input } from '../test/TestSetup'
 import type { ProgressApi, ProgressResponse } from '../types/progress'
 import { progressFixture } from '../test/progressFixture'
 

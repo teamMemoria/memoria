@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { fireEvent, screen, within, inspect, openCategory, scoredCall } from './AssessmentTestSupport'
+import { fireEvent, screen, within, inspect, openCategory, scoredCall } from '../test/AssessmentTestSupport'
 
 it('uses stored coverage and opens changed, withdrawn and promised requests without inferring completion', async () => {
   const call = await scoredCall('completeness')

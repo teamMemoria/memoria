@@ -1,33 +1,9 @@
-import type { AuditResult, CallReview, ReviewRequest, ManagerCallApi } from '../../types/callReview'
+import type { TeamConversation } from '../../types/teamReview'
 import {
   conversationStatusLabels,
   filterConversations,
-  type Conversation,
   type ConversationStatusFilter,
 } from '../conversations/conversations'
-
-export type FlaggedFeedback = ReviewRequest & { findingTitle: string }
-
-// A team conversation as Managers see it, with the agent's flag if any.
-export type TeamConversation = Conversation & { flag: FlaggedFeedback | null }
-
-export type ManagerDecision = NonNullable<CallReview['decision']>
-export type DecisionInput = Pick<ManagerDecision, 'outcome' | 'reason' | 'feedback'> & {
-  // What the finding's result should have been. Sent only for a corrected decision.
-  reviewedResult?: AuditResult
-}
-
-export type { FindingReviewDetail } from '../../types/callReview'
-
-export interface TeamReviewApi extends ManagerCallApi {
-  listForManager(managerId: string): Promise<TeamConversation[]>
-  saveDecision(
-    managerId: string,
-    conversationId: string,
-    findingId: string,
-    decision: DecisionInput,
-  ): Promise<ManagerDecision>
-}
 
 // Managers land on flagged feedback first.
 export const defaultQueueStatus = 'review-requested'

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Viewer } from '../types/viewer'
-import { agent, createDevCallApi, deferred, manager, openApp } from './TestSetup'
+import { agent, createDevCallApi, deferred, manager, openApp } from '../test/TestSetup'
 import { createDependencies } from './dependencies'
 
 describe('workspace access and navigation', () => {
