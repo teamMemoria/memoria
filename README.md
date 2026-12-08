@@ -289,5 +289,5 @@ Memoria is built by five teammates who contribute across features.
 | [Daniel Wang](https://github.com/DanisLol) | Built the Agent Progress use case and daily comparison charts, implemented organization-scoped permissions, and set up the FastAPI deployment on Railway. |
 | [Derek Sun](https://github.com/dereksun00) | Designed PostgreSQL models and migrations, built the conversation import tools, and added topic-scoped Progress queries and team charts for Managers. |
 | [Nicolas Cantanhede](https://github.com/nickcantanhede) | Built assessment scoring and evidence checks, connected saved scores to the call review interface, and integrated archived scorecards into the demo. |
-| [Rayaan Wasay Iftikhar](https://github.com/rayaanw) | Built the demo profile picker, added Progress API endpoints for Agents and Managers, tested adapter boundaries, and configured Vercel routing. |
+| [Rayaan Wasay Iftikhar](https://github.com/rayaanw) | Added Progress API endpoints for Agents and Managers, tested adapter boundaries, and configured Vercel routing. |
 | [Ritvik Aggarwal](https://github.com/ritvikagg) | Developed the Layer 2 knowledge extraction pilot, built logic to detect when recurring answers change, and added a Manager workflow to keep or revert automatic updates. |
