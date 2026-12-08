@@ -1,10 +1,10 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentContext, CallReview } from '../types/callReview'
-import type { Conversation } from '../features/conversations/conversations'
+import type { Conversation } from '../types/conversations'
 import {
   agent, chooseOption, button, callFixture, callPath, createDevCallApi, deferred, findingPath, openApp, openCall, press,
-} from './TestSetup'
+} from '../test/TestSetup'
 
 const conversation: Conversation = {
   id: 'C1042', topic: 'Refund request', agentId: agent.id,

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApprovedKnowledgeApi, KnowledgeEntry } from '../types/knowledge'
-import { agent, callFixture, deferred, openApp } from './TestSetup'
+import { agent, callFixture, deferred, openApp } from '../test/TestSetup'
 
 function apiFor(entries: KnowledgeEntry[]): ApprovedKnowledgeApi {
   return {

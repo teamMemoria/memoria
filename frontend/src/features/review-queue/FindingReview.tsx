@@ -23,11 +23,7 @@ import {
   type CallReview,
 } from '../../types/callReview'
 import type { Viewer } from '../../types/viewer'
-import {
-  type DecisionInput,
-  type ManagerDecision,
-  type TeamReviewApi,
-} from './teamQueue'
+import type { DecisionInput, ManagerDecision, TeamReviewApi } from '../../types/teamReview'
 
 function FindingField({ label, value }: { label: string; value: string }) {
   return <div className="finding-review-field"><h3>{label}</h3><p>{value}</p></div>

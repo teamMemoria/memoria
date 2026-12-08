@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest'
-import { fireEvent, screen, within, openCategory, scoredCall, path } from './AssessmentTestSupport'
-import { openCall } from './TestSetup'
+import { fireEvent, screen, within, openCategory, scoredCall, path } from '../test/AssessmentTestSupport'
+import { openCall } from '../test/TestSetup'
 
 it.each([true, false])('only shows a follow-up with related recorded evidence, linked: %s', async (linked) => {
   const call = await scoredCall('answer-support')
