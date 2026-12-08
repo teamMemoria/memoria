@@ -2,7 +2,8 @@ import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { WorkspaceTable } from '../../components/WorkspaceTable'
 import { percentage } from '../../types/callReview'
-import { conversationDate, formatConversationDate, type Conversation } from './conversations'
+import type { Conversation } from '../../types/conversations'
+import { conversationDate, formatConversationDate } from './conversations'
 import { scoreColumns } from './scoreBands'
 
 const dateColumn = { label: 'Date', width: 17 }

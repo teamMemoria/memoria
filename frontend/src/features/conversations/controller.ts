@@ -2,7 +2,8 @@ import { useWorkspaceSearch } from '../../lib/workspaceSearch'
 import { useResource } from '../../lib/useResource'
 import { useCallback, useState } from 'react'
 import type { Viewer } from '../../types/viewer'
-import { conversationStatusLabels, getAgentConversations, type ConversationsApi, type ConversationStatusFilter } from './conversations'
+import type { ConversationsApi } from '../../types/conversations'
+import { conversationStatusLabels, getAgentConversations, type ConversationStatusFilter } from './conversations'
 
 const filters = Object.entries(conversationStatusLabels)
 

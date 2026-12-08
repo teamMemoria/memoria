@@ -1,7 +1,8 @@
 import { createDevCallApi, type DevCallApi } from './devCallApi'
-import { reviewRequestStatuses, type ConversationsApi } from '../features/conversations/conversations'
+import { reviewRequestStatuses } from '../features/conversations/conversations'
+import type { ConversationsApi } from '../types/conversations'
 import type { CallApi } from '../types/callReview'
-import type { TeamConversation, TeamReviewApi } from '../features/review-queue/teamQueue'
+import type { TeamConversation, TeamReviewApi } from '../types/teamReview'
 
 const records = [
   ['C1042', 'Refund request', 'agent-alex-morgan', 'Alex Morgan', '2026-10-08', 'needs-review'],

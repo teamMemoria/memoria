@@ -2,8 +2,8 @@ import type { CallApi, TranscriptTurn } from '../types/callReview'
 import type { ManagerProgressApi, ProgressApi } from '../types/progress'
 import type { DemoProfilesApi, ViewerApi } from '../types/viewer'
 import type { ApprovedKnowledgeApi, KnowledgeReviewApi } from '../types/knowledge'
-import type { ConversationsApi } from '../features/conversations/conversations'
-import type { TeamReviewApi } from '../features/review-queue/teamQueue'
+import type { ConversationsApi } from '../types/conversations'
+import type { TeamReviewApi } from '../types/teamReview'
 import { demoLoginEnabled } from './demoLogin'
 
 export function createHttpApis(baseUrl = '', simulation = false) {

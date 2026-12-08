@@ -6,11 +6,8 @@ import type {
   ProgressSelection,
 } from '../../types/progress'
 import { useResource } from '../../lib/useResource'
-import {
-  defaultSelection,
-  presentProgress,
-  validateSelection,
-} from './presenter'
+import { defaultSelection, validateSelection } from './dateSelection'
+import { presentProgress } from './presenter'
 
 export function useProgress(
   viewer: Viewer,
