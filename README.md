@@ -236,8 +236,6 @@ Layer 1 supplies authored generic policies. The optional Layer 2 pilot identifie
 
 ## Team
 
-Memoria is built by five teammates with overlapping contributions:
-
 | Teammate | Brief bio |
 | --- | --- |
 | [Daniel Wang](https://github.com/DanisLol) | Contributes organization and permission rules, knowledge-approval persistence, backend deployment, and hosted frontend API access. |
